@@ -6,6 +6,7 @@ import requests
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 from django.utils.html import strip_tags
+from jobs.geo import default_currency, detect_country
 
 from jobs.models import Job
 from matching.services import classify_job
@@ -113,6 +114,8 @@ class BaseImportCommand(BaseCommand):
         if not url.startswith("https://"):
             url = ""
 
+        country = data.get("country") or detect_country(data.get("location") or "")
+
         job, created = Job.objects.update_or_create(
             source=self.source,
             external_id=str(data["external_id"]),
@@ -124,10 +127,12 @@ class BaseImportCommand(BaseCommand):
                 "level": data.get("level") or guess_level(title),
                 "job_type": data.get("job_type") or "full_time",
                 "location": (data.get("location") or "")[:100],
-                "country": data.get("country") or detect_country(data.get("location") or ""),
+                "country": country,
                 "work_mode": data.get("work_mode") or "remote",
                 "salary_min": data.get("salary_min"),
                 "salary_max": data.get("salary_max"),
+                "salary_currency": data.get("salary_currency") or default_currency(country),
+                "salary_period": data.get("salary_period") or "month",
                 "url": url,
                 "created_at": data.get("created_at") or timezone.now(),
             },

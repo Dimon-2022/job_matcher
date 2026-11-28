@@ -1,24 +1,24 @@
-from django.contrib.auth.models import User
-from django.test import TestCase
-from django.urls import reverse
-from unittest.mock import patch
-
 from datetime import datetime, timedelta
-
-from datetime import timedelta
-from django.utils import timezone
-
-from .templatetags.job_extras import ago
-
 from io import StringIO
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import requests
+from django.contrib.auth.models import User
 from django.core.management import call_command
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import Profile
-from .models import Job, Application, ExchangeRate
-from .geo import detect_country
+
+from .geo import default_currency, detect_country
+from .models import Application, CompanyFeed, ExchangeRate, Job
+from .templatetags.job_extras import ago
+
+
+# =====================================================================
+# Access, CRUD, list of vacancies
+# =====================================================================
 
 class JobAccessTests(TestCase):
 
@@ -187,6 +187,38 @@ class JobAccessTests(TestCase):
         self.assertEqual(new_job.owner, self.employer)
         self.assertEqual(new_job.location, "Bratislava")
         self.assertEqual(new_job.latitude, 48.14)
+        self.assertEqual(new_job.salary_currency, "EUR")
+
+    @patch("jobs.forms.geocode", return_value={"name": "Praha", "lat": 50.08, "lon": 14.43, "country": "CZ"})
+    def test_employer_can_post_salary_in_czk(self, mock_geocode):
+        ExchangeRate.objects.create(currency="CZK", per_eur="25.00")
+        self.client.force_login(self.employer)
+
+        response = self.client.post(reverse("job_create"), {
+            "title": "Python Developer", "company": "PragueSoft", "location": "Praha",
+            "work_mode": "onsite", "category": "backend", "level": "junior", "job_type": "full_time",
+            "salary_min": 60000, "salary_max": 75000, "salary_currency": "CZK", "salary_period": "month",
+            "description": "Django.",
+        })
+
+        self.assertEqual(response.status_code, 302)
+        job = Job.objects.get(company="PragueSoft")
+        self.assertEqual(job.salary_eur_max, 3000)
+        self.assertEqual(job.country, "CZ")
+
+    @patch("jobs.forms.geocode", return_value={"name": "Bratislava", "lat": 48.14, "lon": 17.10, "country": "SK"})
+    def test_unrealistic_salary_is_rejected(self, mock_geocode):
+        self.client.force_login(self.employer)
+
+        response = self.client.post(reverse("job_create"), {
+            "title": "Dev", "company": "X", "location": "Bratislava",
+            "work_mode": "onsite", "category": "backend", "level": "junior", "job_type": "full_time",
+            "salary_max": 90000, "salary_currency": "EUR", "salary_period": "month",
+            "description": "x",
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("salary_max", response.context["form"].errors)
 
     def test_owner_can_edit_job(self):
         self.client.force_login(self.employer)
@@ -244,6 +276,153 @@ class JobAccessTests(TestCase):
         self.assertTemplateUsed(response, "jobs/job_list.html")
         self.assertTemplateUsed(response, "base.html")
 
+
+# =====================================================================
+# Filter ago, statistics
+# =====================================================================
+
+class AgoFilterTests(TestCase):
+
+    def check(self, delta, expected):
+        result = ago(timezone.now() - delta).replace("\xa0", " ")
+        self.assertEqual(result, expected)
+
+    def test_just_now(self):
+        self.check(timedelta(seconds=10), "just now")
+
+    def test_days(self):
+        self.check(timedelta(days=3), "3 days ago")
+
+    def test_weeks(self):
+        self.check(timedelta(days=15), "2 weeks ago")
+
+    def test_months(self):
+        self.check(timedelta(days=70), "2 months ago")
+
+    def test_years(self):
+        self.check(timedelta(days=800), "2 years ago")
+
+
+class StatsMonthGroupingTests(TestCase):
+
+    def test_past_month_is_grouped(self):
+        Job.objects.create(
+            title="October job", company="A", description="x",
+            created_at=timezone.make_aware(datetime(2026, 10, 14, 12, 0)),
+        )
+        Job.objects.create(
+            title="Another October job", company="B", description="x",
+            created_at=timezone.make_aware(datetime(2026, 10, 21, 12, 0)),
+        )
+
+        response = self.client.get(reverse("job_stats"))
+        months = response.context["months"]
+        october = next(m for m in months if m["start"].month == 10)
+
+        self.assertEqual(october["total"], 2)
+        self.assertFalse(october["is_current"])
+
+
+# =====================================================================
+# Countries
+# =====================================================================
+
+class CountryDetectionTests(TestCase):
+
+    def test_detects_by_country_and_city(self):
+        self.assertEqual(detect_country("Berlin, Germany"), "DE")
+        self.assertEqual(detect_country("Remote - Wien"), "AT")
+        self.assertEqual(detect_country("Košice"), "SK")
+        self.assertEqual(detect_country("Praha 5"), "CZ")
+
+    def test_uk_does_not_match_ukraine(self):
+        self.assertEqual(detect_country("Kyiv, Ukraine"), "UA")
+        self.assertEqual(detect_country("London, UK"), "GB")
+
+    def test_unknown_or_region_returns_empty(self):
+        self.assertEqual(detect_country("Europe"), "")
+        self.assertEqual(detect_country("Worldwide"), "")
+        self.assertEqual(detect_country(""), "")
+
+
+class CountryFilterTests(TestCase):
+
+    def test_filter_by_country(self):
+        sk = Job.objects.create(title="Python Dev", company="A", description="x", country="SK")
+        de = Job.objects.create(title="Java Dev", company="B", description="x", country="DE")
+
+        response = self.client.get(reverse("job_list"), {"country": "SK"})
+        jobs = list(response.context["page_obj"])
+
+        self.assertIn(sk, jobs)
+        self.assertNotIn(de, jobs)
+
+    def test_country_list_has_counts(self):
+        Job.objects.create(title="A", company="A", description="x", country="SK")
+        Job.objects.create(title="B", company="B", description="x", country="SK")
+
+        response = self.client.get(reverse("job_list"))
+        sk = next(c for c in response.context["countries"] if c["code"] == "SK")
+
+        self.assertEqual(sk["total"], 2)
+        self.assertEqual(sk["flag"], "🇸🇰")
+
+
+# =====================================================================
+# Currency
+# =====================================================================
+
+class CurrencyTests(TestCase):
+
+    def setUp(self):
+        ExchangeRate.objects.create(currency="USD", per_eur="1.10")
+        ExchangeRate.objects.create(currency="CZK", per_eur="25.00")
+
+    def test_eur_month_stays_the_same(self):
+        self.assertEqual(ExchangeRate.to_eur_monthly(3000, "EUR", "month"), 3000)
+
+    def test_usd_per_year(self):
+        self.assertEqual(ExchangeRate.to_eur_monthly(66000, "USD", "year"), 5000)
+
+    def test_czk_per_month(self):
+        self.assertEqual(ExchangeRate.to_eur_monthly(75000, "CZK", "month"), 3000)
+
+    def test_unknown_currency_returns_none(self):
+        self.assertIsNone(ExchangeRate.to_eur_monthly(1000, "XYZ", "month"))
+
+    def test_default_currency_by_country(self):
+        self.assertEqual(default_currency("CZ"), "CZK")
+        self.assertEqual(default_currency("SK"), "EUR")
+        self.assertEqual(default_currency(""), "EUR")
+
+    def test_job_save_calculates_eur(self):
+        job = Job.objects.create(
+            title="Dev", company="A", description="x",
+            salary_min=66000, salary_max=79200, salary_currency="USD", salary_period="year",
+        )
+        self.assertEqual(job.salary_eur_min, 5000)
+        self.assertEqual(job.salary_eur_max, 6000)
+        self.assertEqual(job.salary_text, "$66 000 – $79 200 / year")
+        self.assertEqual(job.salary_eur_text, "≈ €5 000 – €6 000 / month")
+
+    def test_salary_filter_compares_in_eur(self):
+        czk = Job.objects.create(
+            title="Prague Dev", company="A", description="x",
+            salary_max=75000, salary_currency="CZK",
+        )
+        eur = Job.objects.create(title="Cheap Dev", company="B", description="x", salary_max=2000)
+
+        response = self.client.get(reverse("job_list"), {"salary_from": "2500"})
+        jobs = list(response.context["page_obj"])
+
+        self.assertIn(czk, jobs)
+        self.assertNotIn(eur, jobs)
+
+
+# =====================================================================
+# Import: Remotive
+# =====================================================================
+
 FAKE_API_RESPONSE = {
     "jobs": [
         {
@@ -297,10 +476,10 @@ class ImportRemotiveTests(TestCase):
 
     def test_it_jobs_are_imported(self, mock_get):
         mock_get.return_value = fake_response(FAKE_API_RESPONSE)
+
         self.run_import()
 
         self.assertEqual(Job.objects.filter(source="remotive").count(), 3)
-
         job = Job.objects.get(external_id="101")
         self.assertEqual(job.company, "CloudNest")
         self.assertEqual(job.work_mode, "remote")
@@ -316,6 +495,7 @@ class ImportRemotiveTests(TestCase):
 
     def test_second_run_does_not_create_duplicates(self, mock_get):
         mock_get.return_value = fake_response(FAKE_API_RESPONSE)
+
         self.run_import()
         self.run_import()
 
@@ -323,6 +503,7 @@ class ImportRemotiveTests(TestCase):
 
     def test_html_is_stripped_from_description(self, mock_get):
         mock_get.return_value = fake_response(FAKE_API_RESPONSE)
+
         self.run_import()
 
         job = Job.objects.get(external_id="101")
@@ -331,6 +512,7 @@ class ImportRemotiveTests(TestCase):
 
     def test_non_https_url_is_not_saved(self, mock_get):
         mock_get.return_value = fake_response(FAKE_API_RESPONSE)
+
         self.run_import()
 
         job = Job.objects.get(external_id="103")
@@ -340,53 +522,17 @@ class ImportRemotiveTests(TestCase):
 
     def test_api_error_does_not_crash(self, mock_get):
         mock_get.side_effect = requests.ConnectionError("API is down")
-        out = StringIO()
         err = StringIO()
 
-        call_command("import_remotive", stdout=out, stderr=err)
+        call_command("import_remotive", stdout=StringIO(), stderr=err)
 
         self.assertEqual(Job.objects.filter(source="remotive").count(), 0)
         self.assertIn("Request failed", err.getvalue())
 
-class AgoFilterTests(TestCase):
 
-    def check(self, delta, expected):
-        result = ago(timezone.now() - delta).replace("\xa0", " ")
-        self.assertEqual(result, expected)
-
-    def test_just_now(self):
-        self.check(timedelta(seconds=10), "just now")
-
-    def test_days(self):
-        self.check(timedelta(days=3), "3 days ago")
-
-    def test_weeks(self):
-        self.check(timedelta(days=15), "2 weeks ago")
-
-    def test_months(self):
-        self.check(timedelta(days=70), "2 months ago")
-
-    def test_years(self):
-        self.check(timedelta(days=800), "2 years ago")
-
-class StatsMonthGroupingTests(TestCase):
-
-    def test_past_month_is_grouped(self):
-        Job.objects.create(
-            title="October job", company="A", description="x",
-            created_at=timezone.make_aware(datetime(2026, 10, 14, 12, 0)),
-        )
-        Job.objects.create(
-            title="Another October job", company="B", description="x",
-            created_at=timezone.make_aware(datetime(2026, 10, 21, 12, 0)),
-        )
-
-        response = self.client.get(reverse("job_stats"))
-        months = response.context["months"]
-        october = next(m for m in months if m["start"].month == 10)
-
-        self.assertEqual(october["total"], 2)
-        self.assertFalse(october["is_current"])
+# =====================================================================
+# Import: Arbeitnow
+# =====================================================================
 
 FAKE_ARBEITNOW = {
     "data": [
@@ -417,6 +563,44 @@ FAKE_ARBEITNOW = {
     ],
     "links": {"next": None},
 }
+
+
+def fake_classify(title, description=""):
+    return "not_it_sales" if "Verkäufer" in title else "backend"
+
+
+class ImportArbeitnowTests(TestCase):
+
+    @patch("jobs.importers.classify_job", side_effect=fake_classify)
+    @patch("jobs.importers.requests.get")
+    def test_imports_it_jobs_and_skips_others(self, mock_get, mock_classify):
+        mock_get.return_value.json.return_value = FAKE_ARBEITNOW
+
+        call_command("import_arbeitnow", stdout=StringIO())
+
+        job = Job.objects.get(source="arbeitnow")
+        self.assertEqual(job.title, "Junior Python Developer")
+        self.assertEqual(job.description, "Python & Django")
+        self.assertEqual(job.job_type, "internship")
+        self.assertEqual(job.level, "intern")
+        self.assertEqual(job.location, "Berlin")
+        self.assertEqual(job.country, "DE")
+        self.assertEqual(Job.objects.filter(source="arbeitnow").count(), 1)
+
+    @patch("jobs.importers.classify_job", side_effect=fake_classify)
+    @patch("jobs.importers.requests.get")
+    def test_second_run_does_not_duplicate(self, mock_get, mock_classify):
+        mock_get.return_value.json.return_value = FAKE_ARBEITNOW
+
+        call_command("import_arbeitnow", stdout=StringIO())
+        call_command("import_arbeitnow", stdout=StringIO())
+
+        self.assertEqual(Job.objects.filter(source="arbeitnow").count(), 1)
+
+
+# =====================================================================
+# Import: Jobicy
+# =====================================================================
 
 FAKE_JOBICY = {
     "jobs": [
@@ -450,7 +634,37 @@ FAKE_JOBICY = {
     ]
 }
 
-from jobs.models import CompanyFeed
+
+def fake_classify_jobicy(title, description=""):
+    return "not_it_sales" if "Sales" in title else "backend"
+
+
+class ImportJobicyTests(TestCase):
+
+    @patch("jobs.importers.time.sleep")
+    @patch("jobs.importers.classify_job", side_effect=fake_classify_jobicy)
+    @patch("jobs.importers.requests.get")
+    def test_imports_all_jobs_and_keeps_original_salary(self, mock_get, mock_classify, mock_sleep):
+        mock_get.return_value.json.return_value = FAKE_JOBICY
+
+        call_command("import_jobicy", stdout=StringIO())
+
+        job = Job.objects.get(source="jobicy", external_id="101")
+        self.assertEqual(job.company, "Remote & Co")
+        self.assertEqual(job.level, "junior")
+        self.assertEqual(job.work_mode, "remote")
+        self.assertEqual(job.salary_min, 36000)
+        self.assertEqual(job.salary_currency, "EUR")
+        self.assertEqual(job.salary_period, "year")
+        self.assertEqual(job.salary_eur_min, 3000)
+        self.assertEqual(job.salary_eur_max, 4000)
+        self.assertEqual(Job.objects.get(source="jobicy", external_id="102").category, "other")
+        self.assertEqual(Job.objects.filter(source="jobicy").count(), 2)
+
+
+# =====================================================================
+# Import: Greenhouse, Personio
+# =====================================================================
 
 FAKE_GREENHOUSE = {
     "jobs": [
@@ -485,8 +699,9 @@ FAKE_PERSONIO = b"""<?xml version="1.0" encoding="UTF-8"?>
 
 
 class ImportCompanyFeedsTests(TestCase):
+
     def setUp(self):
-            CompanyFeed.objects.all().delete()
+        CompanyFeed.objects.all().delete()
 
     @patch("jobs.importers.time.sleep")
     @patch("jobs.importers.classify_job", return_value="backend")
@@ -501,6 +716,7 @@ class ImportCompanyFeedsTests(TestCase):
         self.assertEqual(job.external_id, "acme-1")
         self.assertEqual(job.company, "Acme")
         self.assertEqual(job.description, "Python")
+        self.assertEqual(job.country, "DE")
         self.assertEqual(Job.objects.filter(source="greenhouse").count(), 1)
 
     @patch("jobs.importers.time.sleep")
@@ -516,13 +732,13 @@ class ImportCompanyFeedsTests(TestCase):
         self.assertEqual(job.title, "Junior Python Developer")
         self.assertEqual(job.level, "junior")
         self.assertEqual(job.location, "Vienna")
+        self.assertEqual(job.country, "AT")
         self.assertEqual(job.url, "https://wien.jobs.personio.de/job/555")
         self.assertIn("Build APIs", job.description)
 
     @patch("jobs.importers.time.sleep")
     @patch("jobs.importers.requests.get")
     def test_broken_company_does_not_stop_import(self, mock_get, mock_sleep):
-        import requests
         CompanyFeed.objects.create(name="Dead", ats="greenhouse", slug="dead")
         mock_get.side_effect = requests.ConnectionError("404")
         err = StringIO()
@@ -530,137 +746,3 @@ class ImportCompanyFeedsTests(TestCase):
         call_command("import_greenhouse", stdout=StringIO(), stderr=err)
 
         self.assertIn("Dead", err.getvalue())
-
-def fake_classify_jobicy(title, description=""):
-    return "not_it_sales" if "Sales" in title else "backend"
-
-
-class ImportJobicyTests(TestCase):
-    @patch("jobs.importers.time.sleep")
-    @patch("jobs.importers.classify_job", side_effect=fake_classify_jobicy)
-    @patch("jobs.importers.requests.get")
-    def test_imports_all_jobs_and_converts_salary(self, mock_get, mock_classify, mock_sleep):
-        mock_get.return_value.json.return_value = FAKE_JOBICY
-
-        call_command("import_jobicy", stdout=StringIO())
-
-        job = Job.objects.get(source="jobicy", external_id="101")
-        self.assertEqual(job.company, "Remote & Co")
-        self.assertEqual(job.level, "junior")
-        self.assertEqual(job.work_mode, "remote")
-        self.assertEqual(job.salary_min, 3000)
-        self.assertEqual(job.salary_max, 4000)
-
-
-        self.assertEqual(Job.objects.get(source="jobicy", external_id="102").category, "other")
-        self.assertEqual(Job.objects.filter(source="jobicy").count(), 2)
-
-
-def fake_classify(title, description=""):
-    return "not_it_sales" if "Verkäufer" in title else "backend"
-
-
-class ImportArbeitnowTests(TestCase):
-    @patch("jobs.importers.classify_job", side_effect=fake_classify)
-    @patch("jobs.importers.requests.get")
-    def test_imports_it_jobs_and_skips_others(self, mock_get, mock_classify):
-        mock_get.return_value.json.return_value = FAKE_ARBEITNOW
-
-        call_command("import_arbeitnow", stdout=StringIO())
-
-        job = Job.objects.get(source="arbeitnow")
-        self.assertEqual(job.title, "Junior Python Developer")
-        self.assertEqual(job.description, "Python & Django")
-        self.assertEqual(job.job_type, "internship")
-        self.assertEqual(job.level, "intern")
-        self.assertEqual(job.location, "Berlin")
-        self.assertEqual(Job.objects.filter(source="arbeitnow").count(), 1)
-        self.assertEqual(job.country, "DE")
-
-    @patch("jobs.importers.classify_job", side_effect=fake_classify)
-    @patch("jobs.importers.requests.get")
-    def test_second_run_does_not_duplicate(self, mock_get, mock_classify):
-        mock_get.return_value.json.return_value = FAKE_ARBEITNOW
-
-        call_command("import_arbeitnow", stdout=StringIO())
-        call_command("import_arbeitnow", stdout=StringIO())
-
-        self.assertEqual(Job.objects.filter(source="arbeitnow").count(), 1)
-
-class CountryDetectionTests(TestCase):
-    def test_detects_by_country_and_city(self):
-        self.assertEqual(detect_country("Berlin, Germany"), "DE")
-        self.assertEqual(detect_country("Remote - Wien"), "AT")
-        self.assertEqual(detect_country("Košice"), "SK")
-        self.assertEqual(detect_country("Praha 5"), "CZ")
-
-    def test_uk_does_not_match_ukraine(self):
-        self.assertEqual(detect_country("Kyiv, Ukraine"), "UA")
-        self.assertEqual(detect_country("London, UK"), "GB")
-
-    def test_unknown_or_region_returns_empty(self):
-        self.assertEqual(detect_country("Europe"), "")
-        self.assertEqual(detect_country("Worldwide"), "")
-        self.assertEqual(detect_country(""), "")
-
-
-class CountryFilterTests(TestCase):
-    def test_filter_by_country(self):
-        sk = Job.objects.create(title="Python Dev", company="A", description="x", country="SK")
-        de = Job.objects.create(title="Java Dev", company="B", description="x", country="DE")
-
-        response = self.client.get(reverse("job_list"), {"country": "SK"})
-        jobs = list(response.context["page_obj"])
-
-        self.assertIn(sk, jobs)
-        self.assertNotIn(de, jobs)
-
-    def test_country_list_has_counts(self):
-        Job.objects.create(title="A", company="A", description="x", country="SK")
-        Job.objects.create(title="B", company="B", description="x", country="SK")
-
-        response = self.client.get(reverse("job_list"))
-        sk = next(c for c in response.context["countries"] if c["code"] == "SK")
-
-        self.assertEqual(sk["total"], 2)
-        self.assertEqual(sk["flag"], "🇸🇰")
-
-class CurrencyTests(TestCase):
-    def setUp(self):
-        ExchangeRate.objects.create(currency="USD", per_eur="1.10")
-        ExchangeRate.objects.create(currency="CZK", per_eur="25.00")
-
-    def test_eur_month_stays_the_same(self):
-        self.assertEqual(ExchangeRate.to_eur_monthly(3000, "EUR", "month"), 3000)
-
-    def test_usd_per_year(self):
-        self.assertEqual(ExchangeRate.to_eur_monthly(66000, "USD", "year"), 5000)
-
-    def test_czk_per_month(self):
-        self.assertEqual(ExchangeRate.to_eur_monthly(75000, "CZK", "month"), 3000)
-
-    def test_unknown_currency_returns_none(self):
-        self.assertIsNone(ExchangeRate.to_eur_monthly(1000, "XYZ", "month"))
-
-    def test_job_save_calculates_eur(self):
-        job = Job.objects.create(
-            title="Dev", company="A", description="x",
-            salary_min=66000, salary_max=79200, salary_currency="USD", salary_period="year",
-        )
-        self.assertEqual(job.salary_eur_min, 5000)
-        self.assertEqual(job.salary_eur_max, 6000)
-        self.assertEqual(job.salary_text, "$66 000 – $79 200 / year")
-        self.assertEqual(job.salary_eur_text, "≈ €5 000 – €6 000 / month")
-
-    def test_salary_filter_compares_in_eur(self):
-        czk = Job.objects.create(
-            title="Prague Dev", company="A", description="x",
-            salary_max=75000, salary_currency="CZK",
-        )
-        eur = Job.objects.create(title="Cheap Dev", company="B", description="x", salary_max=2000)
-
-        response = self.client.get(reverse("job_list"), {"salary_from": "2500"})
-        jobs = list(response.context["page_obj"])
-
-        self.assertIn(czk, jobs)
-        self.assertNotIn(eur, jobs)

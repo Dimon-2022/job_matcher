@@ -38,6 +38,11 @@ COUNTRY_ALIASES = {
     "UA": ("Ukraine", ["ukraine", "україна", "kyiv", "kiev", "lviv", "kharkiv", "odesa", "dnipro"]),
 }
 
+CURRENCY_BY_COUNTRY = {
+    "CZ": "CZK", "PL": "PLN", "HU": "HUF", "RO": "RON",
+    "CH": "CHF", "GB": "GBP", "SE": "SEK", "NO": "NOK", "DK": "DKK",
+}
+
 COUNTRY_NAMES = {code: name for code, (name, _) in COUNTRY_ALIASES.items()}
 COUNTRY_CHOICES = sorted(COUNTRY_NAMES.items(), key=lambda item: item[1])
 
@@ -60,3 +65,6 @@ def flag(code):
     if not code or len(code) != 2:
         return ""
     return "".join(chr(0x1F1E6 + ord(letter) - ord("A")) for letter in code.upper())
+
+def default_currency(country_code):
+    return CURRENCY_BY_COUNTRY.get(country_code or "", "EUR")

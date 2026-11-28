@@ -1,5 +1,7 @@
 from django.utils.dateparse import parse_datetime
 
+from jobs.models import CURRENCY_CHOICES
+
 from jobs.importers import BaseImportCommand, guess_level
 
 API_URL = "https://jobicy.com/api/v2/remote-jobs"
@@ -11,6 +13,9 @@ JOB_TYPE_MAP = {
     "internship": "internship",
     "contract": "freelance",
 }
+
+SUPPORTED_CURRENCIES = {code for code, _ in CURRENCY_CHOICES}
+PERIOD_MAP = {"yearly": "year", "monthly": "month"}
 
 
 def map_job_type(job_types):
@@ -35,14 +40,13 @@ def map_level(job_level, title):
     return guess_level(title)
 
 
-def monthly_eur(value, currency, period):
-    if not value or currency != "EUR":
-        return None
-    if period == "yearly":
-        value = value / 12
-    elif period != "monthly":
-        return None
-    return int(round(value / 100) * 100)
+def parse_salary(item):
+    currency = (item.get("salaryCurrency") or "").upper()
+    period = PERIOD_MAP.get(item.get("salaryPeriod"))
+    if currency not in SUPPORTED_CURRENCIES or not period:
+        return None, None, None, None
+    to_int = lambda value: int(value) if value else None
+    return to_int(item.get("salaryMin")), to_int(item.get("salaryMax")), currency, period
 
 
 class Command(BaseImportCommand):
@@ -59,8 +63,7 @@ class Command(BaseImportCommand):
 
     def parse(self, item):
         title = item.get("jobTitle") or ""
-        currency = item.get("salaryCurrency")
-        period = item.get("salaryPeriod")
+        salary_min, salary_max, currency, period = parse_salary(item)
         return {
             "external_id": item["id"],
             "title": title,
@@ -70,8 +73,10 @@ class Command(BaseImportCommand):
             "job_type": map_job_type(item.get("jobType")),
             "location": item.get("jobGeo"),
             "work_mode": "remote",
-            "salary_min": monthly_eur(item.get("salaryMin"), currency, period),
-            "salary_max": monthly_eur(item.get("salaryMax"), currency, period),
+            "salary_min": salary_min,
+            "salary_max": salary_max,
+            "salary_currency": currency,
+            "salary_period": period,
             "url": item.get("url"),
             "created_at": parse_datetime(item.get("pubDate") or ""),
         }
