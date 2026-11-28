@@ -52,6 +52,11 @@
                 <input class="form-check-input" type="checkbox" name="include_remote" value="1" id="include_remote" {% if request.GET.include_remote %}checked{% endif %}>
                 <label class="form-check-label small" for="include_remote">Include remote jobs</label>
             </div>
+        <div class="form-check">
+    <input class="form-check-input" type="checkbox" name="english_only" value="1" id="english_only"
+           {% if request.GET.english_only %}checked{% endif %}>
+    <label class="form-check-label" for="english_only">🇬🇧 Posted in English</label>
+</div>
         </div>
         <div class="col-md-3">
             <select name="category" class="form-select">

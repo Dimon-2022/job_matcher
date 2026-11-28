@@ -42,6 +42,9 @@
                     {% if job.source != "manual" %}
                         <span class="badge text-bg-light border ms-1">via {{ job.get_source_display }}</span>
                     {% endif %}
+                    {% if job.language and job.language != "en" %}
+                        <span class="badge text-bg-light border">{{ job.get_language_display }}</span>
+                    {% endif %}
                 </p>
 
                 <p class="mb-2">

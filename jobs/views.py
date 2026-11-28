@@ -66,6 +66,9 @@ class JobListView(ListView):
                 country_filter |= Q(work_mode="remote")
             jobs = jobs.filter(country_filter)
 
+        if params.get("english_only"):
+            jobs = jobs.filter(language="en")
+
         for field in ("category", "level", "job_type", "work_mode"):
             value = params.get(field)
             if value:

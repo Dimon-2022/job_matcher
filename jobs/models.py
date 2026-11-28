@@ -8,6 +8,8 @@ from pgvector.django import VectorField
 
 from matching.services import get_embedding, extract_skills
 
+from .language import LANGUAGE_CHOICES, detect_language
+
 from .geo import COUNTRY_CHOICES
 
 CURRENCY_CHOICES = [
@@ -139,6 +141,7 @@ class Job(models.Model):
     # Location
     location = models.CharField(max_length=200, blank=True)
     country = models.CharField(max_length=2, choices=COUNTRY_CHOICES, blank=True, db_index=True)
+    language = models.CharField(max_length=2, choices=LANGUAGE_CHOICES, blank=True, db_index=True)
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
     work_mode = models.CharField(max_length=10, choices=WORK_MODE_CHOICES, default="onsite")
@@ -189,6 +192,7 @@ class Job(models.Model):
         self.embedding = get_embedding(text)
         self.salary_eur_min = ExchangeRate.to_eur_monthly(self.salary_min, self.salary_currency, self.salary_period)
         self.salary_eur_max = ExchangeRate.to_eur_monthly(self.salary_max, self.salary_currency, self.salary_period)
+        self.language = detect_language(f"{self.title} {self.description}")
         super().save(*args, **kwargs)
         self.skills.set(extract_skills(text))
 

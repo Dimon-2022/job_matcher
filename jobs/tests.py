@@ -15,6 +15,8 @@ from .geo import default_currency, detect_country
 from .models import Application, CompanyFeed, ExchangeRate, Job
 from .templatetags.job_extras import ago
 
+from .language import detect_language
+
 
 # =====================================================================
 # Access, CRUD, list of vacancies
@@ -746,3 +748,41 @@ class ImportCompanyFeedsTests(TestCase):
         call_command("import_greenhouse", stdout=StringIO(), stderr=err)
 
         self.assertIn("Dead", err.getvalue())
+
+class LanguageDetectionTests(TestCase):
+
+    def test_english(self):
+        text = "We are looking for a Python developer to join our team. You will work with Django and the API."
+        self.assertEqual(detect_language(text), "en")
+
+    def test_german(self):
+        text = "Wir suchen einen Entwickler für unser Team. Du arbeitest mit Python und die Kunden sind bei uns zufrieden."
+        self.assertEqual(detect_language(text), "de")
+
+    def test_slovak(self):
+        text = "Hľadáme vývojára, ktorý sa pridá k nášmu tímu. Pracovať budeš s Pythonom alebo Javou, sme flexibilní pri práci z domu."
+        self.assertEqual(detect_language(text), "sk")
+
+    def test_too_short_returns_empty(self):
+        self.assertEqual(detect_language("Python Developer"), "")
+        self.assertEqual(detect_language(""), "")
+
+
+class EnglishOnlyFilterTests(TestCase):
+
+    def test_english_only_filter(self):
+        en = Job.objects.create(
+            title="Backend Developer", company="A",
+            description="We are looking for a developer to join our team. You will work with the API.",
+        )
+        de = Job.objects.create(
+            title="Backend Entwickler", company="B",
+            description="Wir suchen einen Entwickler für unser Team. Du arbeitest mit Python und die Kunden.",
+        )
+
+        response = self.client.get(reverse("job_list"), {"english_only": "1"})
+        jobs = list(response.context["page_obj"])
+
+        self.assertEqual(en.language, "en")
+        self.assertIn(en, jobs)
+        self.assertNotIn(de, jobs)
