@@ -329,6 +329,8 @@ class JobToggleOpenView(EmployerRequiredMixin, View):
 
 # ---------- Stats ----------
 
+WEEKS_SHOWN = 16
+
 class StatsView(TemplateView):
     template_name = "jobs/stats.html"
 
@@ -358,26 +360,26 @@ class StatsView(TemplateView):
             for level, label in Job.LEVEL_CHOICES
         ]
 
-        # Jobs per week, with empty weeks filled as zero
-        by_week = list(
-            jobs.annotate(week=TruncWeek("created_at"))
+        # Jobs per week: останні WEEKS_SHOWN тижнів, порожні тижні — нулі
+        today = timezone.localdate()
+        first_week = today - timedelta(days=today.weekday(), weeks=WEEKS_SHOWN - 1)  # понеділок
+        weekly_totals = {
+            row["week"].date(): row["total"]
+            for row in jobs.filter(created_at__date__gte=first_week)
+            .annotate(week=TruncWeek("created_at"))
             .values("week")
             .annotate(total=Count("id"))
-            .order_by("week")
-        )
-        if by_week:
-            totals_by_week = {row["week"]: row["total"] for row in by_week}
-            week = by_week[0]["week"]
-            last_week = by_week[-1]["week"]
-            by_week = []
-            while week <= last_week:
-                by_week.append({"week": week, "total": totals_by_week.get(week, 0)})
-                week += timedelta(weeks=1)
+        }
+        by_week = []
+        week = first_week
+        while week <= today:
+            by_week.append({"week": week, "total": weekly_totals.get(week, 0)})
+            week += timedelta(weeks=1)
 
         # Weeks grouped by month, newest month first
-        today_month = timezone.localdate().replace(day=1)
+        today_month = today.replace(day=1)
         months = []
-        for month_start, rows in groupby(by_week, key=lambda row: row["week"].date().replace(day=1)):
+        for month_start, rows in groupby(by_week, key=lambda row: row["week"].replace(day=1)):
             rows = list(rows)
             months.append({
                 "start": month_start,

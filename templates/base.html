@@ -68,6 +68,22 @@
 .flag-link:hover {
     transform: scale(1.25);
 }
+
+.flash-stack {
+    position: fixed;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1080;
+    width: min(560px, 92vw);
+}
+.flash {
+    transition: opacity 1s ease, transform 1s ease;
+}
+.flash.is-fading {
+    opacity: 0;
+    transform: translateY(-10px);
+}
     </style>
     {% block extra_head %}{% endblock %}
 </head>
@@ -149,12 +165,16 @@
 {% endwith %}
 
 <main class="container pb-5">
+    {% if messages %}
+<div class="flash-stack">
     {% for message in messages %}
-        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show">
+        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible shadow flash js-auto-dismiss">
             {{ message }}
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
     {% endfor %}
+</div>
+{% endif %}
 
     {% block content %}{% endblock %}
 </main>
@@ -168,11 +188,14 @@
 </div>
 {% endif %}
 
-<footer class="container small text-muted py-4 border-top">
-    Some jobs are provided by
-    <a href="https://remotive.com" target="_blank" rel="noopener noreferrer">Remotive</a>,
-    <a href="https://www.arbeitnow.com" target="_blank" rel="noopener noreferrer">Arbeitnow</a> and
-    <a href="https://jobicy.com" target="_blank" rel="noopener noreferrer">Jobicy</a>.
+<footer class="border-top py-4 mt-auto text-center small text-muted">
+    <div class="container">
+        Jobs from
+        <a href="https://remotive.com" target="_blank" rel="noopener noreferrer">Remotive</a>,
+        <a href="https://www.arbeitnow.com" target="_blank" rel="noopener noreferrer">Arbeitnow</a>,
+        <a href="https://jobicy.com" target="_blank" rel="noopener noreferrer">Jobicy</a>
+        and company career pages powered by Greenhouse and Personio.
+    </div>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
@@ -201,6 +224,22 @@
         initTooltips(event.detail.target);
         showNewToasts();
     });
+
+    function autoDismissAlerts() {
+    document.querySelectorAll(".js-auto-dismiss").forEach(function (el) {
+        el.classList.remove("js-auto-dismiss");
+        setTimeout(function () {
+            el.classList.add("is-fading");
+            el.addEventListener("transitionend", function () { el.remove(); }, { once: true });
+        }, 4000);
+    });
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+    initTooltips(document);
+    showNewToasts();
+    autoDismissAlerts();
+});
 </script>
 {% block extra_js %}{% endblock %}
 </body>

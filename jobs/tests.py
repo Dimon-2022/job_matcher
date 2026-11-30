@@ -306,23 +306,21 @@ class AgoFilterTests(TestCase):
 
 
 class StatsMonthGroupingTests(TestCase):
+    class StatsMonthGroupingTests(TestCase):
 
-    def test_past_month_is_grouped(self):
-        Job.objects.create(
-            title="October job", company="A", description="x",
-            created_at=timezone.make_aware(datetime(2026, 10, 14, 12, 0)),
-        )
-        Job.objects.create(
-            title="Another October job", company="B", description="x",
-            created_at=timezone.make_aware(datetime(2026, 10, 21, 12, 0)),
-        )
+        def test_past_month_is_grouped(self):
+            last_month = (timezone.localdate().replace(day=1) - timedelta(days=1)).replace(day=10)
+            for day in (last_month, last_month + timedelta(days=7)):
+                Job.objects.create(
+                    title=f"Job {day}", company="A", description="x",
+                    created_at=timezone.make_aware(datetime.combine(day, datetime.min.time())),
+                )
 
-        response = self.client.get(reverse("job_stats"))
-        months = response.context["months"]
-        october = next(m for m in months if m["start"].month == 10)
+            response = self.client.get(reverse("job_stats"))
+            month = next(m for m in response.context["months"] if m["start"].month == last_month.month)
 
-        self.assertEqual(october["total"], 2)
-        self.assertFalse(october["is_current"])
+            self.assertEqual(month["total"], 2)
+            self.assertFalse(month["is_current"])
 
 
 # =====================================================================

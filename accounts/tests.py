@@ -4,7 +4,7 @@ from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 from django.core.cache import cache
-
+import re
 from .models import Profile
 
 PASSWORD = "S3cure-pass-123"
@@ -36,6 +36,17 @@ class SignupTests(TestCase):
             self.signup()
         self.assertEqual(len(mail.outbox), 1)
         self.assertFalse(EmailAddress.objects.get(email="new@example.com").verified)
+
+    def test_confirming_email_logs_user_in(self):
+        self.signup()
+        self.assertNotIn("_auth_user_id", self.client.session)  # до підтвердження — не увійшов
+
+        link = re.search(r"/accounts/confirm-email/[^/\s]+/", mail.outbox[0].body).group(0)
+        response = self.client.get(link)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("_auth_user_id", self.client.session)  # після кліку — увійшов
+        self.assertTrue(EmailAddress.objects.get(email="new@example.com").verified)
 
     def test_unverified_user_is_not_logged_in(self):
         self.signup()
