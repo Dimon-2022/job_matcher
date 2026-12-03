@@ -2,6 +2,8 @@ from datetime import datetime, time, timedelta
 from itertools import groupby
 from urllib.parse import urlencode
 
+from django.contrib.auth.mixins import LoginRequiredMixin
+
 from django.db.models import Count, F, Q
 from django.db.models.functions import TruncWeek
 from django.http import Http404
@@ -426,3 +428,14 @@ class StatsView(TemplateView):
             "chart_data": chart_data,
         })
         return context
+
+class ApplicationStatusView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        application = get_object_or_404(
+            Application.objects.select_related("job"), pk=pk, user=request.user
+        )
+        status = request.POST.get("status")
+        if status in dict(Application.STATUS_CHOICES):
+            application.status = status
+            application.save(update_fields=["status", "status_updated_at"])
+        return render(request, "jobs/_application_row.html", {"app": application})

@@ -1,5 +1,8 @@
 from datetime import timedelta
 
+from django.db.models import Count, Q
+from matching.services import find_matching_jobs
+
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.messages.views import SuccessMessageMixin
 from django.db.models import Count
@@ -63,12 +66,27 @@ class ProfileView(LoginRequiredMixin, SuccessMessageMixin, UpdateView):
             activity_qs = Job.objects.filter(owner=user)
             context["activity_label"] = "jobs posted"
         else:
-            activity_qs = Application.objects.filter(user=user)
+            applications = Application.objects.filter(user=user)
+            activity_qs = applications
             context["activity_label"] = "applications"
-            context["recent_applications"] = activity_qs.select_related("job")[:10]
+            month_start = timezone.localdate().replace(day=1)
+            context["application_stats"] = applications.aggregate(
+                total=Count("id"),
+                this_month=Count("id", filter=Q(created_at__date__gte=month_start)),
+                interviews=Count("id", filter=Q(status="interview")),
+                offers=Count("id", filter=Q(status="offer")),
+            )
+            context["recent_applications"] = applications.select_related("job")[:10]
 
             latest = user.resumes.order_by("-uploaded_at").first()
+            context["latest_resume"] = latest
             context["resume_skills"] = latest.skills.all() if latest else None
+
+            if latest and latest.embedding is not None:
+                applied_ids = set(applications.values_list("job_id", flat=True))
+                context["recommended_jobs"] = [
+                    job for job in find_matching_jobs(latest) if job.pk not in applied_ids
+                ][:5]
 
         context["activity"], context["activity_total"] = build_activity(activity_qs)
         return context

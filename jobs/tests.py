@@ -141,6 +141,35 @@ class JobAccessTests(TestCase):
         response = self.client.get(reverse("job_detail", args=[self.job.pk]))
         self.assertEqual(response.status_code, 200)
 
+    def test_seeker_can_change_application_status(self):
+        application = Application.objects.create(user=self.seeker, job=self.job)
+        self.client.force_login(self.seeker)
+
+        response = self.client.post(reverse("application_status", args=[application.pk]), {"status": "interview"})
+
+        self.assertEqual(response.status_code, 200)
+        application.refresh_from_db()
+        self.assertEqual(application.status, "interview")
+
+    def test_cannot_change_someone_elses_application(self):
+        application = Application.objects.create(user=self.seeker, job=self.job)
+        self.client.force_login(self.employer)
+
+        response = self.client.post(reverse("application_status", args=[application.pk]), {"status": "offer"})
+
+        self.assertEqual(response.status_code, 404)
+        application.refresh_from_db()
+        self.assertEqual(application.status, "applied")
+
+    def test_unknown_status_is_ignored(self):
+        application = Application.objects.create(user=self.seeker, job=self.job)
+        self.client.force_login(self.seeker)
+
+        self.client.post(reverse("application_status", args=[application.pk]), {"status": "hacked"})
+
+        application.refresh_from_db()
+        self.assertEqual(application.status, "applied")
+
     def test_week_filter(self):
         old = Job.objects.create(
             title="Old job", company="A", description="x",

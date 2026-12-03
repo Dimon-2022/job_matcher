@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load crispy_forms_tags %}
+{% load crispy_forms_tags job_extras %}
 
 {% block title %}{{ user.email }}{% endblock %}
 
@@ -13,56 +13,113 @@
     .heatmap-cell.level-3 { background: #30a14e; }
     .heatmap-cell.level-4 { background: #216e39; }
     .heatmap-cell.future { visibility: hidden; }
+    .stat-card .stat-value { font-size: 1.6rem; font-weight: 700; line-height: 1; }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="row g-4">
+
     <div class="col-lg-4">
-        <div class="text-center text-lg-start">
-            <div class="avatar avatar-lg mb-3">{{ user.email|first|upper }}</div>
-            <h1 class="h5 mb-1 text-break">{{ user.email }}</h1>
-            <span class="badge text-bg-primary mb-3">{{ profile.get_role_display }}</span>
+        <div class="card shadow-sm">
+            <div class="card-body text-center text-lg-start">
+                <div class="avatar avatar-lg mb-3">{{ user.email|first|upper }}</div>
+                <h1 class="h5 mb-1 text-break">{{ user.email }}</h1>
+                <span class="badge text-bg-primary mb-3">{{ profile.get_role_display }}</span>
 
-            {% if profile.bio %}<p class="mb-2">{{ profile.bio }}</p>{% endif %}
-            <p class="small text-muted mb-3">
-                {% if profile.city %}📍 {{ profile.city }}{% endif %}
-                {% if profile.open_to_remote %}{% if profile.city %} · {% endif %}🌍 Open to remote{% endif %}
-            </p>
-        </div>
+                {% if profile.bio %}<p class="mb-2">{{ profile.bio }}</p>{% endif %}
+                <p class="small text-muted mb-3">
+                    {% if profile.city %}📍 {{ profile.city }}{% endif %}
+                    {% if profile.open_to_remote %}{% if profile.city %} · {% endif %}🌍 Open to remote{% endif %}
+                </p>
 
-        <button class="btn btn-outline-secondary btn-sm w-100 mb-3" data-bs-toggle="collapse" data-bs-target="#edit-profile">
-            Edit profile
-        </button>
-        <div class="collapse {% if form.errors %}show{% endif %}" id="edit-profile">
-            <form method="post" class="mb-3">
-                {% csrf_token %}
-                {{ form|crispy }}
-                <button type="submit" class="btn btn-primary btn-sm">Save</button>
-            </form>
+                <button class="btn btn-outline-secondary btn-sm w-100" data-bs-toggle="modal" data-bs-target="#editProfileModal">
+                    ✏️ Edit profile
+                </button>
+            </div>
+            <div class="list-group list-group-flush small">
+                <a class="list-group-item list-group-item-action" href="{% url 'account_email' %}">✉️ Manage email</a>
+                <a class="list-group-item list-group-item-action" href="{% url 'account_change_password' %}">🔑 Change password</a>
+                {% url 'socialaccount_connections' as connections_url %}
+{% if connections_url %}
+    <a class="list-group-item list-group-item-action" href="{{ connections_url }}">🔗 Connected accounts</a>
+{% endif %}
+            </div>
         </div>
-
-        <div class="list-group small">
-            <a class="list-group-item list-group-item-action" href="{% url 'account_email' %}">✉️ Manage email</a>
-            <a class="list-group-item list-group-item-action" href="{% url 'account_change_password' %}">🔑 Change password</a>
-        </div>
-    </div>
-    <div class="col-lg-8">
 
         {% if profile.role != "employer" %}
-            <div class="card shadow-sm mb-4">
+            <div class="card shadow-sm mt-4">
                 <div class="card-body">
                     <h2 class="h6 mb-3">Skills</h2>
                     {% if resume_skills %}
                         {% for skill in resume_skills %}
                             <a href="{% url 'job_list' %}?skill={{ skill.name|urlencode }}" class="badge text-bg-light border text-decoration-none me-1 mb-1">{{ skill.name }}</a>
                         {% endfor %}
-                        <p class="small text-muted mt-2 mb-0">From your latest resume.</p>
+                        <p class="small text-muted mt-2 mb-0">From your latest resume ({{ latest_resume.uploaded_at|date:"M j" }}).</p>
                     {% elif resume_skills is None %}
-                        <p class="text-muted mb-2">Upload a resume and we'll detect your skills automatically.</p>
+                        <p class="text-muted small mb-2">Upload a resume and we'll detect your skills automatically.</p>
                         <a href="{% url 'upload_resume' %}" class="btn btn-sm btn-primary">Upload resume</a>
                     {% else %}
-                        <p class="text-muted mb-0">We couldn't find known skills in your latest resume.</p>
+                        <p class="text-muted small mb-0">We couldn't find known skills in your latest resume.</p>
+                    {% endif %}
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="col-lg-8">
+
+        {% if application_stats %}
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm stat-card h-100"><div class="card-body">
+                        <div class="stat-value">{{ application_stats.total }}</div>
+                        <div class="small text-muted">Applications</div>
+                    </div></div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm stat-card h-100"><div class="card-body">
+                        <div class="stat-value">{{ application_stats.this_month }}</div>
+                        <div class="small text-muted">This month</div>
+                    </div></div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm stat-card h-100"><div class="card-body">
+                        <div class="stat-value text-warning">{{ application_stats.interviews }}</div>
+                        <div class="small text-muted">Interviews</div>
+                    </div></div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card shadow-sm stat-card h-100"><div class="card-body">
+                        <div class="stat-value text-success">{{ application_stats.offers }}</div>
+                        <div class="small text-muted">Offers</div>
+                    </div></div>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if profile.role != "employer" %}
+            <div class="card shadow-sm mb-4">
+                <div class="card-body">
+                    <h2 class="h6 mb-3">✨ Recommended for you</h2>
+                    {% if recommended_jobs %}
+                        <ul class="list-unstyled mb-0">
+                            {% for job in recommended_jobs %}
+                                <li class="d-flex justify-content-between align-items-center gap-2 py-2 border-bottom">
+                                    <div class="text-truncate">
+                                        <a href="{% url 'job_detail' job.pk %}">{{ job.title }}</a>
+                                        <span class="text-muted small">· {{ job.company }}</span>
+                                        {% if job.country %}<span class="small">{{ job.country|flag }}</span>{% endif %}
+                                    </div>
+                                    <span class="badge text-bg-success">{{ job.score }}%</span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% elif latest_resume %}
+                        <p class="text-muted small mb-0">No strong matches right now — we'll notify you when one appears.</p>
+                    {% else %}
+                        <p class="text-muted small mb-2">Upload a resume to get personal job recommendations.</p>
+                        <a href="{% url 'upload_resume' %}" class="btn btn-sm btn-primary">Upload resume</a>
                     {% endif %}
                 </div>
             </div>
@@ -96,17 +153,11 @@
         {% if recent_applications %}
             <div class="card shadow-sm">
                 <div class="card-body">
-                    <h2 class="h6 mb-3">Recent applications</h2>
+                    <h2 class="h6 mb-1">Your applications</h2>
+                    <p class="small text-muted mb-3">Update the status as you hear back from companies.</p>
                     <ul class="list-unstyled mb-0">
                         {% for app in recent_applications %}
-                            <li class="d-flex justify-content-between py-1 border-bottom">
-                                <span>
-                                    <a href="{% url 'job_detail' app.job.pk %}">{{ app.job.title }}</a>
-                                    <span class="text-muted small">· {{ app.job.company }}</span>
-                                    {% if not app.job.is_open %}<span class="badge text-bg-secondary ms-1">Closed</span>{% endif %}
-                                </span>
-                                <span class="small text-muted">{{ app.created_at|date:"M j" }}</span>
-                            </li>
+                            {% include "jobs/_application_row.html" %}
                         {% endfor %}
                     </ul>
                 </div>
@@ -114,4 +165,33 @@
         {% endif %}
     </div>
 </div>
+
+<div class="modal fade" id="editProfileModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="post" class="modal-content">
+            {% csrf_token %}
+            <div class="modal-header">
+                <h2 class="modal-title h5">Edit profile</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                {{ form|crispy }}
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if form.errors %}
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        bootstrap.Modal.getOrCreateInstance(document.getElementById("editProfileModal")).show();
+    });
+</script>
+{% endif %}
 {% endblock %}

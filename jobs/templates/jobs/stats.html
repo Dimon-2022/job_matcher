@@ -1,17 +1,19 @@
 {% extends "base.html" %}
 
-{% block title %}IT job market stats{% endblock %}
+{% block title %}Job market stats{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-1">IT job market</h1>
-<p class="text-muted mb-4">Based on {{ total }} job{{ total|pluralize }} on Job Matcher</p>
+<div class="mb-4">
+    <h1 class="h3 mb-1">Job market stats</h1>
+    <p class="text-muted mb-0">{{ total }} job{{ total|pluralize }} in the database. Click any bar or row to see the jobs.</p>
+</div>
 
 <div class="row g-4 mb-4">
     <div class="col-lg-6">
         <div class="card shadow-sm h-100">
             <div class="card-body">
                 <h2 class="h5 mb-3">Jobs by category</h2>
-                <div style="position: relative; height: 280px;">
+                <div class="chart-box">
                     <canvas id="categoryChart"></canvas>
                 </div>
             </div>
@@ -22,46 +24,51 @@
         <div class="card shadow-sm h-100">
             <div class="card-body">
                 <h2 class="h5 mb-1">Experience level by category</h2>
-                <p class="text-muted small mb-3">Share of each level within a category</p>
-                <div style="position: relative; height: 256px;">
+                <p class="small text-muted mb-3">Share of each level within a category</p>
+                <div class="chart-box">
                     <canvas id="levelChart"></canvas>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-12">
-        <div class="card shadow-sm">
-            <div class="card-body">
-                <h2 class="h5 mb-3">Posted per week</h2>
-                <div style="position: relative; height: 240px;">
-                    <canvas id="weekChart"></canvas>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <h2 class="h5 mb-1">Posted per week</h2>
+        <p class="small text-muted mb-3">Last {{ by_week|length }} weeks</p>
+        <canvas id="weekChart" height="90"></canvas>
+    </div>
+</div>
+
 <div class="row g-4">
-    <div class="col-lg-7">
-        <div class="card shadow-sm">
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
             <div class="card-body">
-                <h2 class="h5 mb-3">Jobs by category</h2>
+                <h2 class="h5 mb-3">By category</h2>
                 <table class="table table-sm align-middle mb-0">
                     <thead>
                         <tr>
                             <th>Category</th>
                             <th class="text-end">Jobs</th>
-                            <th class="text-end">Open to juniors</th>
+                            <th class="text-end">Intern + Junior</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for row in by_category %}
-                            <tr>
-                                <td><a href="{% url 'job_list' %}?category={{ row.category }}" class="text-decoration-none">{{ row.label }}</a></td>
+                            <tr class="stats-row">
+                                <td><a href="{% url 'job_list' %}?category={{ row.category|urlencode }}" class="meta-link">{{ row.label }}</a></td>
                                 <td class="text-end">{{ row.total }}</td>
-                                <td class="text-end">{{ row.junior_share }}%</td>
+                                <td class="text-end">
+                                    {% if row.junior %}
+                                        <a href="{% url 'job_list' %}?category={{ row.category|urlencode }}&level=junior" class="meta-link">{{ row.junior_share }}%</a>
+                                    {% else %}
+                                        <span class="text-muted">0%</span>
+                                    {% endif %}
+                                </td>
                             </tr>
+                        {% empty %}
+                            <tr><td colspan="3" class="text-muted">No jobs yet.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -69,195 +76,202 @@
         </div>
     </div>
 
-    <div class="col-lg-5">
+    <div class="col-lg-6">
         <div class="card shadow-sm mb-4">
             <div class="card-body">
-                <h2 class="h5 mb-3">Jobs by level</h2>
-                {% for row in by_level %}
-                    {% if row.total %}
-                        <a href="{% url 'job_list' %}?level={{ row.level }}" class="d-flex justify-content-between border-bottom py-1 text-decoration-none text-reset stats-row">
-                            <span>{{ row.label }}</span><strong>{{ row.total }}</strong>
-                        </a>
-                    {% else %}
-                        <div class="d-flex justify-content-between border-bottom py-1 text-muted opacity-50">
-                            <span>{{ row.label }}</span><span>0</span>
-                        </div>
-                    {% endif %}
-                {% endfor %}
+                <h2 class="h5 mb-3">By level</h2>
+                <table class="table table-sm align-middle mb-0">
+                    <tbody>
+                        {% for row in by_level %}
+                            <tr class="stats-row">
+                                <td>
+                                    {% if row.total %}
+                                        <a href="{% url 'job_list' %}?level={{ row.level }}" class="meta-link">{{ row.label }}</a>
+                                    {% else %}
+                                        <span class="text-muted">{{ row.label }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end {% if not row.total %}text-muted{% endif %}">{{ row.total }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
 
         <div class="card shadow-sm">
             <div class="card-body">
                 <h2 class="h5 mb-3">Posted per week</h2>
-                {% for month in months %}
-                    {% if month.is_current %}
-                        <div class="small text-muted mt-2 mb-1">{{ month.start|date:"F Y" }}</div>
-                        {% for row in month.weeks %}
-                            {% if row.total %}
-                                <a href="{% url 'job_list' %}?week={{ row.week|date:'Y-m-d' }}" class="d-flex justify-content-between border-bottom py-1 text-decoration-none text-reset stats-row">
-                                    <span>Week of {{ row.week|date:"d M" }}</span><strong>{{ row.total }}</strong>
-                                </a>
-                            {% else %}
-                                <div class="d-flex justify-content-between border-bottom py-1 text-muted opacity-50">
-                                    <span>Week of {{ row.week|date:"d M" }}</span><span>0</span>
-                                </div>
-                            {% endif %}
-                        {% endfor %}
-                    {% else %}
-                        <div class="d-flex justify-content-between align-items-center border-bottom py-2 gap-2">
-                            <strong>{{ month.start|date:"F Y" }}</strong>
-                            <select class="form-select form-select-sm w-auto ms-auto" onchange="if (this.value) window.location.href = this.value">
-                                <option value="">Choose week…</option>
+                <table class="table table-sm align-middle mb-0">
+                    <tbody>
+                        {% for month in months %}
+                            {% if month.is_current %}
+                                <tr class="table-light">
+                                    <th>{{ month.start|date:"F Y" }}</th>
+                                    <th class="text-end">{{ month.total }}</th>
+                                </tr>
                                 {% for row in month.weeks %}
-                                    <option value="{% url 'job_list' %}?week={{ row.week|date:'Y-m-d' }}" {% if not row.total %}disabled{% endif %}>
-                                        Week of {{ row.week|date:"d M" }} — {{ row.total }}
-                                    </option>
+                                    <tr class="stats-row">
+                                        <td class="ps-3">
+                                            {% if row.total %}
+                                                <a href="{% url 'job_list' %}?week={{ row.week|date:'Y-m-d' }}" class="meta-link">Week of {{ row.week|date:"d M" }}</a>
+                                            {% else %}
+                                                <span class="text-muted">Week of {{ row.week|date:"d M" }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-end {% if not row.total %}text-muted{% endif %}">{{ row.total }}</td>
+                                    </tr>
                                 {% endfor %}
-                            </select>
-                            <span class="fw-semibold">{{ month.total }}</span>
-                        </div>
-                    {% endif %}
-                {% empty %}
-                    <p class="text-muted mb-0">No jobs yet.</p>
-                {% endfor %}
+                            {% else %}
+                                <tr class="stats-row">
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span>{{ month.start|date:"F Y" }}</span>
+                                            <select class="form-select form-select-sm w-auto"
+                                                    onchange="if (this.value) window.location.href = this.value">
+                                                <option value="">Pick a week…</option>
+                                                {% for row in month.weeks %}
+                                                    <option value="{% url 'job_list' %}?week={{ row.week|date:'Y-m-d' }}"
+                                                            {% if not row.total %}disabled{% endif %}>
+                                                        {{ row.week|date:"d M" }} — {{ row.total }}
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                    </td>
+                                    <td class="text-end">{{ month.total }}</td>
+                                </tr>
+                            {% endif %}
+                        {% empty %}
+                            <tr><td colspan="2" class="text-muted">No jobs in this period.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
 </div>
-
-{{ chart_data|json_script:"chart-data" }}
 {% endblock %}
 
+
 {% block extra_js %}
+{{ chart_data|json_script:"chart-data" }}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <script>
     const data = JSON.parse(document.getElementById("chart-data").textContent);
-
     const JOB_LIST_URL = "{% url 'job_list' %}";
-    const BRAND = "#0d6efd";
-    const GRID = "rgba(0, 0, 0, 0.06)";
     const LEVEL_COLORS = ["#9ec5fe", "#6ea8fe", "#3d8bfd", "#0d6efd", "#084298"];
-
-    const barStyle = {
-        backgroundColor: BRAND,
-        borderRadius: 4,
-        maxBarThickness: 18,
-    };
+    const ROW_HEIGHT = 26;
+    const categoryCount = data.categories.labels.length;
+    document.querySelectorAll(".chart-box").forEach(function (box) {
+        box.style.position = "relative";
+        box.style.height = Math.max(240, categoryCount * ROW_HEIGHT) + "px";
+    });
 
     function goToCategory(event, elements) {
-        if (elements.length) {
-            const key = data.categories.keys[elements[0].index];
-            window.location.href = `${JOB_LIST_URL}?category=${key}`;
-        }
+        if (!elements.length) return;
+        const key = data.categories.keys[elements[0].index];
+        window.location.href = `${JOB_LIST_URL}?category=${encodeURIComponent(key)}`;
     }
 
     function pointerOnBar(event, elements) {
         event.native.target.style.cursor = elements.length ? "pointer" : "default";
     }
 
-    // 1. Jobs by category
     new Chart(document.getElementById("categoryChart"), {
         type: "bar",
         data: {
             labels: data.categories.labels,
-            datasets: [{ label: "Jobs", data: data.categories.totals, ...barStyle }],
+            datasets: [{
+                label: "Jobs",
+                data: data.categories.totals,
+                backgroundColor: "#0d6efd",
+                borderRadius: 4,
+                barThickness: 14,
+            }],
         },
         options: {
-            onClick: goToCategory,
-            onHover: pointerOnBar,
             indexAxis: "y",
             maintainAspectRatio: false,
+            onClick: goToCategory,
+            onHover: pointerOnBar,
             plugins: { legend: { display: false } },
             scales: {
-                x: { beginAtZero: true, grid: { color: GRID }, ticks: { precision: 0 } },
-                y: { grid: { display: false } },
+                y: { ticks: { autoSkip: false }, grid: { display: false } },
+                x: { beginAtZero: true, ticks: { precision: 0 } },
             },
         },
     });
 
-    // 2. Experience level by category (100% stacked)
     const totals = data.categories.totals;
+    const levelDatasets = data.categories.levels.map(function (series, i) {
+        return {
+            label: series.label,
+            data: series.counts.map(function (count, j) {
+                return totals[j] ? (count / totals[j]) * 100 : 0;
+            }),
+            counts: series.counts,
+            backgroundColor: LEVEL_COLORS[i],
+            barThickness: 14,
+        };
+    });
 
     new Chart(document.getElementById("levelChart"), {
         type: "bar",
-        data: {
-            labels: data.categories.labels,
-            datasets: data.categories.levels.map((level, i) => ({
-                label: level.label,
-                counts: level.counts,
-                data: level.counts.map((count, j) => totals[j] ? count / totals[j] * 100 : 0),
-                backgroundColor: LEVEL_COLORS[i],
-                borderColor: "#ffffff",
-                borderWidth: 2,
-                maxBarThickness: 18,
-            })),
-        },
+        data: { labels: data.categories.labels, datasets: levelDatasets },
         options: {
-            onClick: goToCategory,
-            onHover: pointerOnBar,
             indexAxis: "y",
             maintainAspectRatio: false,
+            onClick: goToCategory,
+            onHover: pointerOnBar,
             plugins: {
-                legend: { position: "bottom", labels: { boxWidth: 12 } },
+                legend: { position: "bottom" },
                 tooltip: {
                     callbacks: {
-                        label: (ctx) => {
+                        label: function (ctx) {
                             const count = ctx.dataset.counts[ctx.dataIndex];
-                            return `${ctx.dataset.label}: ${count} job${count === 1 ? "" : "s"} (${Math.round(ctx.parsed.x)}%)`;
+                            return `${ctx.dataset.label}: ${count} (${Math.round(ctx.raw)}%)`;
                         },
                     },
                 },
             },
             scales: {
-                x: { stacked: true, max: 100, grid: { color: GRID }, ticks: { callback: (value) => `${value}%` } },
-                y: { stacked: true, grid: { display: false } },
+                x: {
+                    stacked: true,
+                    max: 100,
+                    ticks: { callback: function (value) { return value + "%"; } },
+                },
+                y: { stacked: true, ticks: { autoSkip: false }, grid: { display: false } },
             },
         },
     });
-
-    // 3. Posted per week
-    const weekTotals = data.weeks.totals;
 
     new Chart(document.getElementById("weekChart"), {
         type: "bar",
         data: {
             labels: data.weeks.labels,
             datasets: [{
-                label: "Jobs posted",
-                data: weekTotals,
-                ...barStyle,
-                maxBarThickness: 40,
+                label: "Jobs",
+                data: data.weeks.totals,
+                backgroundColor: data.weeks.totals.map(function (t) { return t ? "#0d6efd" : "#dee2e6"; }),
                 minBarLength: 4,
-                backgroundColor: weekTotals.map((value) => value === 0 ? "#dee2e6" : BRAND),
+                borderRadius: 4,
             }],
         },
         options: {
-            onClick: (event, elements) => {
-                if (elements.length) {
-                    const i = elements[0].index;
-                    if (weekTotals[i] > 0) {
-                        window.location.href = `${JOB_LIST_URL}?week=${data.weeks.keys[i]}`;
-                    }
-                }
+            onClick: function (event, elements) {
+                if (!elements.length) return;
+                const index = elements[0].index;
+                if (!data.weeks.totals[index]) return;
+                window.location.href = `${JOB_LIST_URL}?week=${data.weeks.keys[index]}`;
             },
-            onHover: (event, elements) => {
-                const clickable = elements.length && weekTotals[elements[0].index] > 0;
+            onHover: function (event, elements) {
+                const clickable = elements.length && data.weeks.totals[elements[0].index];
                 event.native.target.style.cursor = clickable ? "pointer" : "default";
             },
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    callbacks: {
-                        label: (ctx) => ctx.parsed.y === 0
-                            ? "No jobs posted"
-                            : `${ctx.parsed.y} job${ctx.parsed.y === 1 ? "" : "s"} posted`,
-                    },
-                },
-            },
+            plugins: { legend: { display: false } },
             scales: {
-                y: { beginAtZero: true, grid: { color: GRID }, ticks: { precision: 0 } },
+                y: { beginAtZero: true, ticks: { precision: 0 } },
                 x: { grid: { display: false } },
             },
         },

@@ -16,4 +16,5 @@ urlpatterns = [
     path("<int:pk>/insight/", views.JobInsightView.as_view(), name="job_insight"),
     path("closed/", views.ClosedJobsView.as_view(), name="closed_jobs"),
     path("<int:pk>/apply/", views.JobApplyView.as_view(), name="job_apply"),
+    path("applications/<int:pk>/status/", views.ApplicationStatusView.as_view(), name="application_status"),
 ]

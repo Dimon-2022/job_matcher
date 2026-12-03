@@ -211,8 +211,17 @@ class Job(models.Model):
         return f"≈ {' – '.join(parts)} / month" if parts else ""
 
 class Application(models.Model):
+    STATUS_CHOICES = [
+        ("applied", "Applied"),
+        ("interview", "Interview"),
+        ("offer", "Offer"),
+        ("rejected", "Rejected"),
+    ]
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="applications")
     job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name="applications")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="applied")
+    status_updated_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

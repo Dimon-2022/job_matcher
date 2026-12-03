@@ -65,17 +65,16 @@
                  data-title="{{ job.location }}"></div>
         {% endif %}
 
-        {% if job.url and job.is_open %}
-    {% if applied %}
-        <span class="badge text-bg-success me-2">✓ Applied {{ applied.created_at|date:"M j" }}</span>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-4">
+    {% if job.url and job.is_open %}
+        {% if applied %}
+            <span class="badge text-bg-success">✓ Applied {{ applied.created_at|date:"M j" }}</span>
+        {% endif %}
+        <a href="{% url 'job_apply' job.pk %}" target="_blank" rel="noopener noreferrer nofollow" class="btn btn-primary">
+            Apply on {{ job.url_domain }} ↗
+        </a>
     {% endif %}
-    <a href="{% url 'job_apply' job.pk %}" target="_blank" rel="noopener noreferrer nofollow" class="btn btn-primary">
-        Apply on {{ job.url_domain }} ↗
-    </a>
-{% endif %}
-
-        <a href="{% url 'job_list' %}" class="btn btn-outline-secondary mt-3">← Back to all jobs</a>
-    </div>
+    <a href="{% url 'job_list' %}" class="btn btn-outline-secondary">← Back to all jobs</a>
 </div>
 {% endblock %}
 
