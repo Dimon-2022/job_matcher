@@ -208,6 +208,10 @@ class ClosedJobsView(JobListView):
             context["new_closed_count"] = 0
         return context
 
+    def get_queryset(self):
+        since = timezone.now() - timedelta(days=30)
+        return super().get_queryset().filter(closed_at__gte=since).order_by("-closed_at")
+
 
 # ---------- Single job ----------
 
@@ -325,7 +329,10 @@ class JobToggleOpenView(EmployerRequiredMixin, View):
         job = get_object_or_404(Job, pk=pk, owner=request.user)
         if job.is_open:
             notify_job_closed(job)
-        Job.objects.filter(pk=job.pk).update(is_open=not job.is_open)
+        Job.objects.filter(pk=job.pk).update(
+            is_open=not job.is_open,
+            closed_at=None if not job.is_open else timezone.now(),
+        )
         return redirect("my_jobs")
 
 

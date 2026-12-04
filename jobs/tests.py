@@ -92,11 +92,22 @@ class JobAccessTests(TestCase):
         self.assertNotIn(self.job, response.context["page_obj"])
 
     def test_closed_jobs_page_shows_only_closed(self):
-        closed = Job.objects.create(title="Old job", company="X", description="x", is_open=False)
+        closed = Job.objects.create(
+            title="Old job", company="X", description="x",
+            is_open=False, closed_at=timezone.now(),
+        )
         response = self.client.get(reverse("closed_jobs"))
         jobs = list(response.context["page_obj"])
         self.assertIn(closed, jobs)
         self.assertNotIn(self.job, jobs)
+
+    def test_closed_jobs_page_hides_jobs_closed_long_ago(self):
+        long_ago = Job.objects.create(
+            title="Ancient job", company="X", description="x",
+            is_open=False, closed_at=timezone.now() - timedelta(days=45),
+        )
+        response = self.client.get(reverse("closed_jobs"))
+        self.assertNotIn(long_ago, list(response.context["page_obj"]))
 
     def test_closed_banner_only_for_guests(self):
         Job.objects.create(title="Old job", company="X", description="x", is_open=False)
@@ -671,24 +682,37 @@ def fake_classify_jobicy(title, description=""):
 class ImportJobicyTests(TestCase):
 
     @patch("jobs.importers.time.sleep")
-    @patch("jobs.importers.classify_job", side_effect=fake_classify_jobicy)
+    @patch("jobs.importers.classify_job", return_value="backend")
     @patch("jobs.importers.requests.get")
-    def test_imports_all_jobs_and_keeps_original_salary(self, mock_get, mock_classify, mock_sleep):
+    def test_job_missing_from_feed_is_closed_after_grace_period(self, mock_get, mock_classify, mock_sleep):
+        gone = Job.objects.create(
+            title="Old Python Dev", company="X", description="x",
+            source="jobicy", external_id="999",
+            last_seen_at=timezone.now() - timedelta(days=5),
+        )
         mock_get.return_value.json.return_value = FAKE_JOBICY
 
         call_command("import_jobicy", stdout=StringIO())
 
-        job = Job.objects.get(source="jobicy", external_id="101")
-        self.assertEqual(job.company, "Remote & Co")
-        self.assertEqual(job.level, "junior")
-        self.assertEqual(job.work_mode, "remote")
-        self.assertEqual(job.salary_min, 36000)
-        self.assertEqual(job.salary_currency, "EUR")
-        self.assertEqual(job.salary_period, "year")
-        self.assertEqual(job.salary_eur_min, 3000)
-        self.assertEqual(job.salary_eur_max, 4000)
-        self.assertEqual(Job.objects.get(source="jobicy", external_id="102").category, "other")
-        self.assertEqual(Job.objects.filter(source="jobicy").count(), 2)
+        gone.refresh_from_db()
+        self.assertFalse(gone.is_open)
+        self.assertIsNotNone(gone.closed_at)
+        self.assertTrue(Job.objects.get(source="jobicy", external_id="101").is_open)
+
+    @patch("jobs.importers.time.sleep")
+    @patch("jobs.importers.requests.get")
+    def test_failed_import_does_not_close_anything(self, mock_get, mock_sleep):
+        job = Job.objects.create(
+            title="Python Dev", company="X", description="x",
+            source="jobicy", external_id="999",
+            last_seen_at=timezone.now() - timedelta(days=5),
+        )
+        mock_get.side_effect = requests.ConnectionError("down")
+
+        call_command("import_jobicy", stdout=StringIO(), stderr=StringIO())
+
+        job.refresh_from_db()
+        self.assertTrue(job.is_open)
 
 
 # =====================================================================

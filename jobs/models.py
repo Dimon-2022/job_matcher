@@ -167,6 +167,8 @@ class Job(models.Model):
     )
 
     # Technical
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(default=timezone.now)
     embedding = VectorField(dimensions=384, null=True, blank=True)
     skills = models.ManyToManyField(Skill, blank=True)

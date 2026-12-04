@@ -44,6 +44,7 @@ class Command(BaseImportCommand):
     source = "arbeitnow"
     trust_source_category = False
     default_limit = 100
+    close_missing = False
 
     def fetch(self, limit):
         url = API_URL

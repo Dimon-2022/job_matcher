@@ -8,6 +8,9 @@ from django.utils import timezone
 from django.utils.html import strip_tags
 from jobs.geo import default_currency, detect_country
 
+from datetime import timedelta
+from django.db.models import Q
+from notifications.services import notify_job_closed, notify_new_match
 from jobs.models import Job
 from matching.services import classify_job
 from notifications.services import notify_new_match
@@ -54,6 +57,9 @@ class BaseImportCommand(BaseCommand):
     source = None
     trust_source_category = True
     default_limit = 50
+    close_missing = True
+    grace_days = 3
+    max_age_days = 60
     pause_seconds = 1
 
     def fetch(self, limit):
@@ -79,18 +85,36 @@ class BaseImportCommand(BaseCommand):
     def handle(self, *args, **options):
         limit = options["limit"]
         stats = {"new": 0, "updated": 0, "skipped": 0}
+        complete = False
 
         try:
             for item in self.fetch(limit):
                 if sum(stats.values()) >= limit:
                     break
                 self.import_item(item, stats)
+            else:
+                complete = True
         except requests.RequestException as error:
             self.stderr.write(self.style.ERROR(f"Request failed: {error}"))
 
+        closed = self.close_stale_jobs(complete)
+
         self.stdout.write(self.style.SUCCESS(
-            f"[{self.source}] new {stats['new']}, updated {stats['updated']}, skipped {stats['skipped']}"
+            f"[{self.source}] new {stats['new']}, updated {stats['updated']}, "
+            f"skipped {stats['skipped']}, closed {closed}"
         ))
+
+    def close_stale_jobs(self, complete):
+        now = timezone.now()
+        stale = Q(created_at__lt=now - timedelta(days=self.max_age_days))
+        if complete and self.close_missing:
+            stale |= Q(last_seen_at__lt=now - timedelta(days=self.grace_days))
+
+        jobs = list(Job.objects.filter(stale, source=self.source, is_open=True))
+        Job.objects.filter(pk__in=[job.pk for job in jobs]).update(is_open=False, closed_at=now)
+        for job in jobs:
+            notify_job_closed(job)
+        return len(jobs)
 
     def import_item(self, item, stats):
         data = self.parse(item)
@@ -134,6 +158,9 @@ class BaseImportCommand(BaseCommand):
                 "salary_currency": data.get("salary_currency") or default_currency(country),
                 "salary_period": data.get("salary_period") or "month",
                 "url": url,
+                "is_open": True,
+                "closed_at": None,
+                "last_seen_at": timezone.now(),
                 "created_at": data.get("created_at") or timezone.now(),
             },
         )
