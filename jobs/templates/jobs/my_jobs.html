@@ -19,6 +19,14 @@
                     {% else %}
                         <span class="badge text-bg-secondary align-middle ms-1">Filled</span>
                     {% endif %}
+                    {% if job.status == "pending" %}
+                        <span class="badge text-bg-warning">⏳ Under review</span>
+                    {% elif job.status == "rejected" %}
+                        <span class="badge text-bg-danger">Rejected</span>
+                        {% if job.moderation_note %}
+                            <div class="small text-danger mt-1">{{ job.moderation_note }}</div>
+                        {% endif %}
+                    {% endif %}
                 </h2>
                 <p class="text-muted mb-0">
                     {{ job.company }}{% if job.location %} · {{ job.location }}{% endif %}

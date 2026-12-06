@@ -76,6 +76,7 @@ ACCOUNT_SIGNUP_FORM_CLASS = "accounts.forms.RoleSignupForm"
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "[JobMatcher]"
 ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True
 ACCOUNT_CONFIRM_EMAIL_ON_GET = True
+ADMINS = [("Moderator", os.getenv("ADMIN_EMAIL", "admin@localhost"))]
 
 LOGIN_URL = "account_login"
 LOGIN_REDIRECT_URL = "job_list"

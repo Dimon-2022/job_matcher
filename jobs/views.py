@@ -4,6 +4,10 @@ from urllib.parse import urlencode
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 
+from django.contrib import messages
+
+from .moderation import decide_status, notify_moderators
+
 from django.db.models import Count, F, Q
 from django.db.models.functions import TruncWeek
 from django.http import Http404
@@ -44,7 +48,7 @@ class JobListView(ListView):
 
     def get_queryset(self):
         params = self.request.GET
-        jobs = Job.objects.prefetch_related("skills").filter(is_open=not self.show_closed)
+        jobs = Job.objects.public().prefetch_related("skills").filter(is_open=not self.show_closed)
 
         q = params.get("q")
         if q:
@@ -219,6 +223,12 @@ class JobDetailView(DetailView):
     model = Job
     template_name = "jobs/job_detail.html"
 
+    def get_queryset(self):
+        visible = Q(status="approved")
+        if self.request.user.is_authenticated:
+            visible |= Q(owner=self.request.user)
+        return Job.objects.filter(visible)
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         if self.request.user.is_authenticated:
@@ -235,10 +245,9 @@ class JobDetailView(DetailView):
 
 
 class JobApplyView(View):
-    """Записує відгук і перенаправляє на сайт вакансії."""
 
     def get(self, request, pk):
-        job = get_object_or_404(Job, pk=pk, is_open=True)
+        job = get_object_or_404(Job.objects.public(), pk=pk, is_open=True)
         if not job.url:
             raise Http404("This job has no application link.")
 
@@ -250,7 +259,7 @@ class JobApplyView(View):
 
 class JobInsightView(View):
     def get(self, request, pk):
-        job = get_object_or_404(Job, pk=pk)
+        job = get_object_or_404(Job.objects.public(), pk=pk)
 
         similar_jobs = (
             Job.objects.filter(is_open=True)
@@ -293,8 +302,15 @@ class JobCreateView(EmployerRequiredMixin, CreateView):
 
     def form_valid(self, form):
         form.instance.owner = self.request.user
+        form.instance.status = decide_status(form.instance, self.request.user)
         response = super().form_valid(form)
-        notify_new_match(self.object)
+
+        if self.object.status == "approved":
+            notify_new_match(self.object)
+            messages.success(self.request, "Your job is published.")
+        else:
+            notify_moderators(self.object)
+            messages.info(self.request, "Thanks! Your job will appear after a quick review — usually within a day.")
         return response
 
 
@@ -314,6 +330,15 @@ class JobUpdateView(EmployerRequiredMixin, UpdateView):
     def get_queryset(self):
         return Job.objects.filter(owner=self.request.user)
 
+    def form_valid(self, form):
+        new_status = decide_status(form.instance, self.request.user)
+        if new_status == "pending":
+            form.instance.status = "pending"
+        response = super().form_valid(form)
+        if self.object.status == "pending":
+            notify_moderators(self.object)
+            messages.info(self.request, "Your changes will be visible after review.")
+        return response
 
 class JobDeleteView(EmployerRequiredMixin, DeleteView):
     model = Job
@@ -345,7 +370,7 @@ class StatsView(TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        jobs = Job.objects.all()
+        jobs = Job.objects.public()
         total = jobs.count()
 
         # Jobs by category + junior share

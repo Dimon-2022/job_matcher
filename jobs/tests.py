@@ -9,6 +9,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from .moderation import looks_suspicious
+
 from accounts.models import Profile
 
 from .geo import default_currency, detect_country
@@ -837,3 +839,55 @@ class EnglishOnlyFilterTests(TestCase):
         self.assertEqual(en.language, "en")
         self.assertIn(en, jobs)
         self.assertNotIn(de, jobs)
+
+class ModerationTests(TestCase):
+
+    def setUp(self):
+        self.employer = User.objects.create_user(username="boss", password="pass12345")
+        self.profile = Profile.objects.create(user=self.employer, role="employer")
+
+    def post_job(self, description="Build APIs with Django."):
+        self.client.force_login(self.employer)
+        return self.client.post(reverse("job_create"), {
+            "title": "Backend Developer", "company": "Acme", "location": "",
+            "work_mode": "remote", "category": "backend", "level": "junior",
+            "job_type": "full_time", "description": description,
+        })
+
+    def test_new_employer_job_goes_to_review(self):
+        self.post_job()
+        job = Job.objects.get(company="Acme")
+        self.assertEqual(job.status, "pending")
+
+        self.client.logout()
+        response = self.client.get(reverse("job_list"))
+        self.assertNotIn(job, list(response.context["page_obj"]))
+
+    def test_trusted_employer_job_is_published(self):
+        self.profile.is_trusted = True
+        self.profile.save()
+        self.post_job()
+        self.assertEqual(Job.objects.get(company="Acme").status, "approved")
+
+    def test_suspicious_text_goes_to_review_even_if_trusted(self):
+        self.profile.is_trusted = True
+        self.profile.save()
+        self.post_job("Pay the training fee and contact us on Telegram.")
+        self.assertEqual(Job.objects.get(company="Acme").status, "pending")
+
+    def test_owner_sees_own_pending_job_others_get_404(self):
+        self.post_job()
+        job = Job.objects.get(company="Acme")
+
+        response = self.client.get(reverse("job_detail", args=[job.pk]))
+        self.assertEqual(response.status_code, 200)
+
+        self.client.logout()
+        response = self.client.get(reverse("job_detail", args=[job.pk]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_suspicious_patterns(self):
+        job = Job(title="Dev", company="X", description="Write to us on WhatsApp", url="")
+        self.assertTrue(looks_suspicious(job))
+        job.description = "Python, Django, PostgreSQL"
+        self.assertFalse(looks_suspicious(job))

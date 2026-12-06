@@ -61,6 +61,10 @@ class ExchangeRate(models.Model):
             value /= 12
         return int(round(value / 100) * 100)
 
+class JobQuerySet(models.QuerySet):
+    def public(self):
+        return self.filter(status="approved")
+
 class Job(models.Model):
     CATEGORY_CHOICES = [
         # Development
@@ -96,6 +100,17 @@ class Job(models.Model):
         ("tech_writer", "Technical Writing"),
         ("other", "Other"),
     ]
+
+    STATUS_CHOICES = [
+        ("pending", "Pending review"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+    ]
+
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="approved", db_index=True)
+    moderation_note = models.TextField(blank=True)
+
+    objects = JobQuerySet.as_manager()
 
     JOB_TYPE_CHOICES = [
         ("full_time", "Full-time"),
