@@ -40,6 +40,8 @@
             <div class="list-group list-group-flush small">
                 <a class="list-group-item list-group-item-action" href="{% url 'account_email' %}">✉️ Manage email</a>
                 <a class="list-group-item list-group-item-action" href="{% url 'account_change_password' %}">🔑 Change password</a>
+                <a class="list-group-item list-group-item-action" href="{% url 'profile_export' %}">📦 Download my data</a>
+<a class="list-group-item list-group-item-action text-danger" href="{% url 'profile_delete' %}">🗑️ Delete account</a>
                 {% url 'socialaccount_connections' as connections_url %}
 {% if connections_url %}
     <a class="list-group-item list-group-item-action" href="{{ connections_url }}">🔗 Connected accounts</a>

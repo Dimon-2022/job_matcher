@@ -12,6 +12,14 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic import UpdateView
 
+from django.contrib import messages
+from django.contrib.auth import logout
+from django.http import JsonResponse
+from django.views import View
+from django.views.generic import FormView
+
+from .forms import DeleteAccountForm, ProfileForm
+
 from jobs.models import Application, Job
 
 from .forms import ProfileForm
@@ -90,3 +98,78 @@ class ProfileView(LoginRequiredMixin, SuccessMessageMixin, UpdateView):
 
         context["activity"], context["activity_total"] = build_activity(activity_qs)
         return context
+
+class ExportDataView(LoginRequiredMixin, View):
+
+    def get(self, request):
+        user = request.user
+        profile = getattr(user, "profile", None)
+
+        data = {
+            "exported_at": timezone.now().isoformat(),
+            "account": {
+                "email": user.email,
+                "joined": user.date_joined.isoformat(),
+                "last_login": user.last_login.isoformat() if user.last_login else None,
+            },
+            "profile": {
+                "role": profile.role,
+                "bio": profile.bio,
+                "city": profile.city,
+                "open_to_remote": profile.open_to_remote,
+            } if profile else None,
+            "resumes": [
+                {
+                    "uploaded_at": resume.uploaded_at.isoformat(),
+                    "skills": [skill.name for skill in resume.skills.all()],
+                    "text": resume.text,
+                }
+                for resume in user.resumes.prefetch_related("skills")
+            ],
+            "applications": [
+                {
+                    "job": app.job.title,
+                    "company": app.job.company,
+                    "status": app.status,
+                    "applied_at": app.created_at.isoformat(),
+                }
+                for app in user.applications.select_related("job")
+            ],
+            "jobs_posted": [
+                {"title": job.title, "company": job.company, "status": job.status, "created_at": job.created_at.isoformat()}
+                for job in user.jobs.all()
+            ],
+            "notifications": [
+                {"message": n.message, "created_at": n.created_at.isoformat(), "read": n.is_read}
+                for n in user.notifications.all()
+            ],
+        }
+
+        response = JsonResponse(data, json_dumps_params={"indent": 2, "ensure_ascii": False})
+        response["Content-Disposition"] = 'attachment; filename="my-data.json"'
+        return response
+
+
+class DeleteAccountView(LoginRequiredMixin, FormView):
+    template_name = "accounts/delete_account.html"
+    form_class = DeleteAccountForm
+    success_url = reverse_lazy("job_list")
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+    def form_valid(self, form):
+        user = self.request.user
+
+        for resume in user.resumes.all():
+            resume.file.delete(save=False)
+
+        user.jobs.all().delete()
+
+        logout(self.request)
+        user.delete()
+
+        messages.success(self.request, "Your account and all your data have been deleted.")
+        return super().form_valid(form)

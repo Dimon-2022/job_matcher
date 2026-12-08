@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load crispy_forms_tags %}
+
+{% block title %}Delete account{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-7 col-lg-6">
+        <h1 class="h3 mb-3">Delete your account</h1>
+
+        <div class="alert alert-danger">
+            <strong>This cannot be undone.</strong> We will permanently delete:
+            <ul class="mb-0 mt-2">
+                <li>your account and profile</li>
+                <li>all uploaded resumes (including the files)</li>
+                <li>your applications and notifications</li>
+                {% if user.profile.role == "employer" %}<li>all jobs you posted</li>{% endif %}
+            </ul>
+        </div>
+
+        <p class="text-muted small">
+            Want a copy first? <a href="{% url 'profile_export' %}">Download your data</a>.
+        </p>
+
+        <form method="post">
+            {% csrf_token %}
+            {{ form|crispy }}
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-danger">Delete my account</button>
+                <a href="{% url 'profile' %}" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

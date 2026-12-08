@@ -6,6 +6,10 @@ from django.urls import reverse
 from django.core.cache import cache
 import re
 from .models import Profile
+import json
+from django.core.files.uploadedfile import SimpleUploadedFile
+from jobs.models import Application, Job
+from resumes.models import Resume
 
 PASSWORD = "S3cure-pass-123"
 
@@ -107,3 +111,50 @@ class ProfileTests(TestCase):
 
         self.assertEqual(response.context["activity_total"], 1)
         self.assertContains(response, "Junior Python")
+
+class AccountDataTests(TestCase):
+
+    def setUp(self):
+        cache.clear()
+        self.user = make_verified_user("seeker@example.com")
+        self.resume = Resume.objects.create(
+            owner=self.user,
+            file=SimpleUploadedFile("cv.pdf", b"%PDF-1.4 test"),
+            text="Python developer",
+        )
+        self.client.force_login(self.user)
+
+    def test_export_contains_my_data(self):
+        response = self.client.get(reverse("profile_export"))
+
+        self.assertEqual(response["Content-Disposition"], 'attachment; filename="my-data.json"')
+        data = json.loads(response.content)
+        self.assertEqual(data["account"]["email"], "seeker@example.com")
+        self.assertEqual(data["resumes"][0]["text"], "Python developer")
+
+    def test_wrong_confirmation_keeps_account(self):
+        response = self.client.post(reverse("profile_delete"), {"confirm": "someone@else.com"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(User.objects.filter(email="seeker@example.com").exists())
+
+    def test_delete_removes_account_and_resume_files(self):
+        storage, path = self.resume.file.storage, self.resume.file.name
+        self.assertTrue(storage.exists(path))
+
+        response = self.client.post(reverse("profile_delete"), {"confirm": "SEEKER@example.com"})
+
+        self.assertRedirects(response, reverse("job_list"), fetch_redirect_response=False)
+        self.assertFalse(User.objects.filter(email="seeker@example.com").exists())
+        self.assertFalse(Resume.objects.exists())
+        self.assertFalse(storage.exists(path))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_employer_jobs_are_deleted(self):
+        employer = make_verified_user("boss@example.com", role="employer")
+        Job.objects.create(title="Dev", company="X", description="x", owner=employer)
+        self.client.force_login(employer)
+
+        self.client.post(reverse("profile_delete"), {"confirm": "boss@example.com"})
+
+        self.assertFalse(Job.objects.filter(company="X").exists())

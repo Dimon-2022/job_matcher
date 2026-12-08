@@ -25,3 +25,19 @@ class ProfileForm(forms.ModelForm):
             "city": "City",
             "open_to_remote": "Open to remote work",
         }
+
+class DeleteAccountForm(forms.Form):
+    confirm = forms.CharField(
+        label="Type your email to confirm",
+        widget=forms.TextInput(attrs={"autocomplete": "off"}),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+
+    def clean_confirm(self):
+        value = self.cleaned_data["confirm"].strip().lower()
+        if value != (self.user.email or "").lower():
+            raise forms.ValidationError("This doesn't match your email.")
+        return value
