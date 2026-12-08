@@ -891,3 +891,34 @@ class ModerationTests(TestCase):
         self.assertTrue(looks_suspicious(job))
         job.description = "Python, Django, PostgreSQL"
         self.assertFalse(looks_suspicious(job))
+
+from django.test import RequestFactory
+from django.views.defaults import server_error
+
+
+class ErrorPagesTests(TestCase):
+
+    def test_404_uses_custom_template(self):
+        response = self.client.get("/this-page-does-not-exist/")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTemplateUsed(response, "404.html")
+        self.assertContains(response, "gnawed away", status_code=404)
+
+    def test_403_for_seeker_on_employer_page(self):
+        seeker = User.objects.create_user(username="s", password="pass12345")
+        Profile.objects.create(user=seeker, role="seeker")
+        self.client.force_login(seeker)
+
+        response = self.client.get(reverse("job_create"))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "employer accounts", status_code=403)
+
+    def test_500_page_renders_without_database(self):
+        request = RequestFactory().get("/")
+
+        response = server_error(request)
+
+        self.assertEqual(response.status_code, 500)
+        self.assertIn(b"Something went wrong", response.content)
