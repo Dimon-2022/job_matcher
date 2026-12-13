@@ -1,80 +1,123 @@
 {% extends "base.html" %}
+{% load job_extras %}
 
-{% block title %}{{ job.title }}{% endblock %}
+{% block title %}{{ job.title }} — {{ job.company }}{% endblock %}
 
 {% block extra_head %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 {% endblock %}
 
 {% block content %}
-<div class="card shadow-sm">
-    <div class="card-body p-4">
-        {% if not job.is_open %}
-            <div class="alert alert-secondary d-flex justify-content-between align-items-center mb-3">
-                <span>This job is closed and no longer accepting applications.</span>
-                <button class="btn btn-sm btn-outline-primary ms-2 text-nowrap"
-                        hx-get="{% url 'job_insight' job.pk %}"
-                        hx-target="#job-insight"
-                        hx-swap="innerHTML">
-                    What was this job about?
-                </button>
+<a href="{% url 'job_list' %}" class="back-link">← All jobs</a>
+
+<div class="row g-4 mt-1">
+
+    {# ---------- Main column ---------- #}
+    <div class="col-lg-8">
+        <article class="card job-detail">
+            <div class="card-body p-4">
+
+                {% if not job.is_open %}
+                    <div class="notice d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <span>This job is closed and no longer accepting applications.</span>
+                        <button class="btn btn-sm btn-outline-primary text-nowrap"
+                                hx-get="{% url 'job_insight' job.pk %}"
+                                hx-target="#job-insight"
+                                hx-swap="innerHTML">
+                            What was this job about?
+                        </button>
+                    </div>
+                    <div id="job-insight" class="mb-3"></div>
+                {% endif %}
+
+                <h1 class="h2 mb-2">{{ job.title }}</h1>
+
+                <p class="job-meta mb-3">
+                    <span class="fw-medium text-body">{{ job.company }}</span>
+                    {% if job.country %}<span>{{ job.country|flag }}</span>{% endif %}
+                    {% if job.location %}<span class="sep">·</span>{{ job.location }}{% endif %}
+                </p>
+
+                <div class="d-flex flex-wrap gap-1 mb-4">
+                    <span class="tag tag-mode">{{ job.get_work_mode_display }}</span>
+                    <span class="tag tag-level">{{ job.get_level_display }}</span>
+                    <span class="tag tag-category">{{ job.get_category_display }}</span>
+                    {% if job.language and job.language != "en" %}
+                        <span class="tag tag-lang">{{ job.get_language_display }}</span>
+                    {% endif %}
+                    {% if not job.is_open %}
+                        <span class="tag tag-closed">Closed</span>
+                    {% endif %}
+                </div>
+
+                <h2 class="section-label">Skills</h2>
+                <div class="d-flex flex-wrap gap-1 mb-4">
+                    {% for skill in job.skills.all %}
+                        <a href="{% url 'job_list' %}?skill={{ skill.name|urlencode }}" class="tag tag-skill">{{ skill }}</a>
+                    {% empty %}
+                        <span class="text-muted">Not specified</span>
+                    {% endfor %}
+                </div>
+
+                <h2 class="section-label">About the job</h2>
+                <div class="job-description">{{ job.description|linebreaks }}</div>
+
+                {% if job.latitude and job.longitude %}
+                    <h2 class="section-label mt-4">Location</h2>
+                    <div id="job-map" class="job-map"
+                         data-lat="{{ job.latitude|stringformat:'f' }}"
+                         data-lon="{{ job.longitude|stringformat:'f' }}"
+                         data-title="{{ job.location }}"></div>
+                {% endif %}
             </div>
-            <div id="job-insight" class="mb-3"></div>
-        {% endif %}
+        </article>
+    </div>
 
-        <h1 class="h3 mb-1">
-            {{ job.title }}
-            {% if not job.is_open %}
-                <span class="badge text-bg-secondary align-middle fs-6">Closed</span>
-            {% endif %}
-        </h1>
-        <p class="text-muted mb-3">
-            {{ job.company }}
-            {% if job.location %} · {{ job.location }}{% endif %}
-            · {{ job.get_work_mode_display }}
-            · Posted {{ job.created_at|date:"d M Y" }}
-            {% if job.source != "manual" %}
-                <span class="badge text-bg-light border ms-1">via {{ job.get_source_display }}</span>
-            {% endif %}
-        </p>
+    {# ---------- Side panel: the decision ---------- #}
+    <div class="col-lg-4">
+        <aside class="card apply-panel">
+            <div class="card-body p-4">
+                {% if job.salary_text %}
+                    <p class="section-label mb-1">Salary</p>
+                    <p class="apply-salary mb-0">{{ job.salary_text }}</p>
+                    {% if job.salary_eur_text %}
+                        <p class="small text-muted mb-0">{{ job.salary_eur_text }}</p>
+                    {% endif %}
+                {% else %}
+                    <p class="section-label mb-1">Salary</p>
+                    <p class="text-muted mb-0">Not disclosed</p>
+                {% endif %}
 
-        {% if job.salary_text %}
-            <span class="badge text-bg-success">{{ job.salary_text }}</span>
-            {% if job.salary_eur_text %}
-                <small class="text-muted ms-1">{{ job.salary_eur_text }}</small>
-            {% endif %}
-        {% endif %}
+                <hr>
 
-        <h2 class="h6">Required skills</h2>
-        <p>
-            {% for skill in job.skills.all %}
-                <span class="badge text-bg-primary">{{ skill }}</span>
-            {% empty %}
-                <span class="text-muted">Not specified</span>
-            {% endfor %}
-        </p>
+                {% if job.url and job.is_open %}
+                    {% if applied %}
+                        <p class="applied-note mb-2">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+                            You applied on {{ applied.created_at|date:"M j" }}
+                        </p>
+                    {% endif %}
+                    <a href="{% url 'job_apply' job.pk %}" target="_blank" rel="noopener noreferrer nofollow"
+                       class="btn btn-primary btn-lg w-100">
+                        Apply on {{ job.url_domain }} ↗
+                    </a>
+                    <p class="small text-muted mt-2 mb-0">You'll continue on the employer's site.</p>
+                {% elif not job.is_open %}
+                    <p class="text-muted mb-0">Applications are closed.</p>
+                {% endif %}
 
-        <h2 class="h6">Description</h2>
-        <div>{{ job.description|linebreaks }}</div>
+                <dl class="apply-facts mt-3 mb-0">
+                    <dt>Posted</dt>
+                    <dd>{{ job.created_at|date:"d M Y" }}</dd>
+                    {% if job.source != "manual" %}
+                        <dt>Source</dt>
+                        <dd>{{ job.get_source_display }}</dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </aside>
+    </div>
 
-        {% if job.latitude and job.longitude %}
-            <h2 class="h6 mt-4">Location</h2>
-            <div id="job-map" class="rounded border mb-3" style="height: 250px;"
-                 data-lat="{{ job.latitude|stringformat:'f' }}"
-                 data-lon="{{ job.longitude|stringformat:'f' }}"
-                 data-title="{{ job.location }}"></div>
-        {% endif %}
-
-        <div class="d-flex flex-wrap align-items-center gap-2 mt-4">
-    {% if job.url and job.is_open %}
-        {% if applied %}
-            <span class="badge text-bg-success">✓ Applied {{ applied.created_at|date:"M j" }}</span>
-        {% endif %}
-        <a href="{% url 'job_apply' job.pk %}" target="_blank" rel="noopener noreferrer nofollow" class="btn btn-primary">
-            Apply on {{ job.url_domain }} ↗
-        </a>
-    {% endif %}
-    <a href="{% url 'job_list' %}" class="btn btn-outline-secondary">← Back to all jobs</a>
 </div>
 {% endblock %}
 

@@ -160,7 +160,16 @@
 <script>
     const data = JSON.parse(document.getElementById("chart-data").textContent);
     const JOB_LIST_URL = "{% url 'job_list' %}";
-    const LEVEL_COLORS = ["#9ec5fe", "#6ea8fe", "#3d8bfd", "#0d6efd", "#084298"];
+    // Jobovik palette. Levels go Intern → Lead: one hue, light → dark.
+    const JV = {
+        brown: "#562A19",
+        wood: "#E59A4C",
+        empty: "#EEE8E1",
+        levels: ["#EDC49A", "#DE9550", "#B0601D", "#7A3E1C", "#3E1E11"],
+    };
+    Chart.defaults.font.family = "Inter, system-ui, sans-serif";
+    Chart.defaults.color = "#5A4E46";        // axis labels, legend
+    Chart.defaults.borderColor = "#EEE8E1";  // grid lines: warm and quiet
     const ROW_HEIGHT = 26;
     const categoryCount = data.categories.labels.length;
     document.querySelectorAll(".chart-box").forEach(function (box) {
@@ -185,7 +194,8 @@
             datasets: [{
                 label: "Jobs",
                 data: data.categories.totals,
-                backgroundColor: "#0d6efd",
+                backgroundColor: JV.brown,
+                hoverBackgroundColor: JV.wood,
                 borderRadius: 4,
                 barThickness: 14,
             }],
@@ -211,7 +221,9 @@
                 return totals[j] ? (count / totals[j]) * 100 : 0;
             }),
             counts: series.counts,
-            backgroundColor: LEVEL_COLORS[i],
+            backgroundColor: JV.levels[i],
+            borderColor: "#FFFFFF",   // thin white gap between segments
+            borderWidth: 1,
             barThickness: 14,
         };
     });
@@ -225,7 +237,7 @@
             onClick: goToCategory,
             onHover: pointerOnBar,
             plugins: {
-                legend: { position: "bottom" },
+                legend: { position: "bottom", labels: { boxWidth: 12, boxHeight: 12, useBorderRadius: true, borderRadius: 2 } },
                 tooltip: {
                     callbacks: {
                         label: function (ctx) {
@@ -253,7 +265,8 @@
             datasets: [{
                 label: "Jobs",
                 data: data.weeks.totals,
-                backgroundColor: data.weeks.totals.map(function (t) { return t ? "#0d6efd" : "#dee2e6"; }),
+                backgroundColor: data.weeks.totals.map(function (t) { return t ? JV.brown : JV.empty; }),
+                hoverBackgroundColor: data.weeks.totals.map(function (t) { return t ? JV.wood : JV.empty; }),
                 minBarLength: 4,
                 borderRadius: 4,
             }],

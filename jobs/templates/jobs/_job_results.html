@@ -9,56 +9,59 @@
 
 {% for job in page_obj %}
     {% if job.is_open %}
-        <div class="card mb-3 shadow-sm">
+        <div class="card job-card mb-3">
             <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start">
-                    <h2 class="h5 mb-1">
-                        <a href="{% url 'job_detail' job.pk %}" class="text-decoration-none">{{ job.title }}</a>
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <h2 class="h5 mb-1 card-title">
+                        <a href="{% url 'job_detail' job.pk %}">{{ job.title }}</a>
                     </h2>
                     {% if job.salary_text %}
-                        <span class="badge text-bg-success">{{ job.salary_text }}</span>
-                        {% if job.salary_eur_text %}
-                            <small class="text-muted ms-1">{{ job.salary_eur_text }}</small>
-                        {% endif %}
+                        <div class="text-end text-nowrap">
+                            <div class="job-salary">{{ job.salary_text }}</div>
+                            {% if job.salary_eur_text %}
+                                <div class="small text-muted">{{ job.salary_eur_text }}</div>
+                            {% endif %}
+                        </div>
                     {% endif %}
                 </div>
 
-                <p class="text-muted mb-2">
-                    <a href="{{ request.path }}?company={{ job.company|urlencode }}" class="meta-link">{{ job.company }}</a>
+                <p class="job-meta mb-2">
+                    <a href="{{ request.path }}?company={{ job.company|urlencode }}" class="meta-link fw-medium">{{ job.company }}</a>
                     {% if job.country %}
-    <a href="{{ request.path }}?country={{ job.country }}"
-       class="flag-link"
-       data-bs-toggle="tooltip"
-       title="Show jobs in {{ job.get_country_display }}">{{ job.country|flag }}</a>
-{% endif %}
+                        <a href="{{ request.path }}?country={{ job.country }}"
+                           class="flag-link"
+                           data-bs-toggle="tooltip"
+                           title="Show jobs in {{ job.get_country_display }}">{{ job.country|flag }}</a>
+                    {% endif %}
                     {% if job.location %}
-                        ·
+                        <span class="sep">·</span>
                         {% if job.work_mode == "remote" %}
-                            <span>🌍 {{ job.location }}</span>
+                            <span>{{ job.location }}</span>
                         {% else %}
-                            <a href="{{ request.path }}?location={{ job.location|urlencode }}" class="meta-link">📍 {{ job.location }}</a>
+                            <a href="{{ request.path }}?location={{ job.location|urlencode }}" class="meta-link">{{ job.location }}</a>
                         {% endif %}
                     {% endif %}
                     {% if job.source != "manual" %}
-                        <span class="badge text-bg-light border ms-1">via {{ job.get_source_display }}</span>
-                    {% endif %}
-                    {% if job.language and job.language != "en" %}
-                        <span class="badge text-bg-light border">{{ job.get_language_display }}</span>
+                        <span class="sep">·</span>
+                        <span class="tag-source">via {{ job.get_source_display }}</span>
                     {% endif %}
                 </p>
 
-                <p class="mb-2">
-                    <a href="{{ request.path }}?work_mode={{ job.work_mode }}" class="badge text-bg-info text-decoration-none">{{ job.get_work_mode_display }}</a>
-                    <a href="{{ request.path }}?level={{ job.level }}" class="badge text-bg-warning text-decoration-none">{{ job.get_level_display }}</a>
-                    <a href="{{ request.path }}?category={{ job.category }}" class="badge text-bg-dark text-decoration-none">{{ job.get_category_display }}</a>
-                </p>
+                <div class="d-flex flex-wrap gap-1 mb-2">
+                    <a href="{{ request.path }}?work_mode={{ job.work_mode }}" class="tag tag-mode">{{ job.get_work_mode_display }}</a>
+                    <a href="{{ request.path }}?level={{ job.level }}" class="tag tag-level">{{ job.get_level_display }}</a>
+                    <a href="{{ request.path }}?category={{ job.category }}" class="tag tag-category">{{ job.get_category_display }}</a>
+                    {% if job.language and job.language != "en" %}
+                        <span class="tag tag-lang">{{ job.get_language_display }}</span>
+                    {% endif %}
+                </div>
 
                 <p class="mb-2 line-clamp-2">{{ job.description }}</p>
 
                 {% if job.skills.all %}
-                    <div class="mb-2">
+                    <div class="d-flex flex-wrap gap-1 mb-2">
                         {% for skill in job.skills.all %}
-                            <a href="{{ request.path }}?skill={{ skill.name|urlencode }}" class="badge text-bg-primary text-decoration-none">{{ skill }}</a>
+                            <a href="{{ request.path }}?skill={{ skill.name|urlencode }}" class="tag tag-skill">{{ skill }}</a>
                         {% endfor %}
                     </div>
                 {% endif %}
@@ -70,7 +73,7 @@
             </div>
         </div>
     {% else %}
-        <div class="card mb-3 shadow-sm closed-card position-relative">
+        <div class="card job-card mb-3 closed-card position-relative">
             <div class="card-body">
                 <span class="closed-stamp">Closed</span>
 
@@ -89,19 +92,23 @@
                         hx-get="{% url 'job_insight' job.pk %}"
                         hx-target="#insight-{{ job.pk }}"
                         hx-swap="innerHTML">
-                        💡 What was this job about?
+                        What was this job about?
                     </button>
                     {% if user.is_authenticated %}
                         <a href="{% url 'job_detail' job.pk %}" class="small text-decoration-none text-secondary">Full posting →</a>
                     {% else %}
-                        <a href="{% url 'job_detail' job.pk %}" class="small text-decoration-none">🔒 Sign up to read full posting</a>
+                        <a href="{% url 'job_detail' job.pk %}" class="small text-decoration-none">Sign up to read the full posting →</a>
                     {% endif %}
                 </div>
             </div>
         </div>
     {% endif %}
 {% empty %}
-    <div class="alert alert-info">No jobs match your filters.</div>
+    <div class="empty-state">
+        <p class="fw-semibold mb-1">No jobs match your filters</p>
+        <p class="text-muted mb-3">Try removing a filter or searching for a broader keyword.</p>
+        <a href="{{ request.path }}" class="btn btn-outline-primary btn-sm">Clear filters</a>
+    </div>
 {% endfor %}
 
 {% if page_obj.paginator.num_pages > 1 %}
