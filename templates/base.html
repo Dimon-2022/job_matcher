@@ -1,93 +1,16 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Job Matcher{% endblock %} · Job Matcher</title>
+    <title>{% block title %}Jobovik{% endblock %}</title>
+    <link rel="icon" href="{% static 'brand/favicon.ico' %}" sizes="any">
+    <link rel="icon" href="{% static 'brand/favicon.svg' %}" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="{% static 'brand/apple-touch-icon.png' %}">
+    <link rel="manifest" href="{% static 'brand/site.webmanifest' %}">
+    <meta name="theme-color" content="#562A19">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        .line-clamp-2 {
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-        .meta-link {
-            color: inherit;
-            text-decoration: none;
-        }
-        .meta-link:hover {
-            text-decoration: underline;
-        }
-        #job-results.htmx-request {
-            opacity: .5;
-            transition: opacity .2s;
-        }
-        .closed-card {
-            background: var(--bs-tertiary-bg);
-            color: var(--bs-secondary-color);
-        }
-        .closed-stamp {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%) rotate(-8deg);
-            border: 3px solid var(--bs-danger);
-            color: var(--bs-danger);
-            padding: .25rem 1rem;
-            font-size: 1.5rem;
-            font-weight: 700;
-            letter-spacing: .1em;
-            border-radius: .5rem;
-            opacity: .35;
-            pointer-events: none;
-        }
-        .stats-row:hover {
-            background: var(--bs-tertiary-bg);
-        }
-        .avatar {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: #6f42c1;
-    color: #fff;
-    font-weight: 600;
-    user-select: none;
-}
-.avatar-sm { width: 32px; height: 32px; font-size: .9rem; }
-.avatar-lg { width: 120px; height: 120px; font-size: 3rem; }
-.avatar-btn { border: 0; padding: 0; background: none; }
-.avatar-btn:focus-visible .avatar { outline: 2px solid #fff; outline-offset: 2px; }
-
-.flag-link {
-    display: inline-block;
-    text-decoration: none;
-    transition: transform .15s;
-}
-.flag-link:hover {
-    transform: scale(1.25);
-}
-
-.flash-stack {
-    position: fixed;
-    top: 70px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 1080;
-    width: min(560px, 92vw);
-}
-.flash {
-    transition: opacity 1s ease, transform 1s ease;
-}
-.flash.is-fading {
-    opacity: 0;
-    transform: translateY(-10px);
-}
-.status-select.status-interview { border-color: var(--bs-warning); background-color: #fff8e1; }
-.status-select.status-offer     { border-color: var(--bs-success); background-color: #e8f5e9; }
-.status-select.status-rejected  { border-color: var(--bs-secondary); color: var(--bs-secondary); }
-    </style>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/site.css' %}">
     {% block extra_head %}{% endblock %}
 </head>
 <body class="bg-light d-flex flex-column min-vh-100" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
@@ -95,7 +18,12 @@
 {% with current=request.resolver_match.url_name %}
 <nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-4">
     <div class="container">
-        <a class="navbar-brand" href="{% url 'job_list' %}">Job Matcher</a>
+        <a class="navbar-brand d-flex align-items-center gap-2 fw-bold" href="/">
+  <svg viewBox="210 214 393 473" width="20" height="24" fill="currentColor" aria-hidden="true">
+    <path d="M334 224 H593 V490 A186.5 186.5 0 0 1 220 490 H469 V356 H334 Z"/>
+  </svg>
+  <span><span class="brand-job">Job</span>ovik</span>
+</a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
             <span class="navbar-toggler-icon"></span>
         </button>
