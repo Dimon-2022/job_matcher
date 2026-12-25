@@ -5,4 +5,4 @@ media/
 .env
 
 logs/*
-!logs/.gitkeep
+!logs/.gitkeepstaticfiles/
