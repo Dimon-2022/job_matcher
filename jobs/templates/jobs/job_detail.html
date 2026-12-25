@@ -74,7 +74,8 @@
     </div>
 
     {# ---------- Side panel: the decision ---------- #}
-    <div class="col-lg-4">
+    {# On phones this panel comes first, so Apply is visible without scrolling the whole description #}
+    <div class="col-lg-4 order-first order-lg-last">
         <aside class="card apply-panel">
             <div class="card-body p-4">
                 {% if job.salary_text %}

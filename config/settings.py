@@ -276,3 +276,6 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"
 CRISPY_TEMPLATE_PACK = "bootstrap5"
+
+# HSTS preload is a long-term commitment; enable after months of stable HTTPS.
+SILENCED_SYSTEM_CHECKS = ["security.W021"]
