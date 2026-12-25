@@ -450,9 +450,12 @@ body.bg-light { background-color: #FAF8F5 !important; }   /* warm off-white inst
 
 .tag-closed { background: #F3E3E1; color: #8E2A20; }
 
-.apply-panel {
-    position: sticky;
-    top: 1.5rem;
+.apply-panel { }
+@media (min-width: 992px) {          /* sticky only on desktop, where it sits beside the text */
+    .apply-panel {
+        position: sticky;
+        top: 1.5rem;
+    }
 }
 .apply-salary {
     font-family: var(--jv-font-heading);
@@ -476,3 +479,22 @@ body.bg-light { background-color: #FAF8F5 !important; }   /* warm off-white inst
 }
 .apply-facts dt { font-weight: 500; color: #6E625A; }
 .apply-facts dd { margin: 0; }
+
+
+/* ---------- 15. Phones (< 576px) ---------- */
+@media (max-width: 575.98px) {
+    /* Filters row 2: two controls per line instead of one long squeezed row */
+    .filters-secondary > * { flex: 1 1 calc(50% - .5rem); }
+    .filters-secondary .form-select,
+    .filters-secondary .salary-input { width: 100%; }
+    .filters-sort { margin-left: 0; flex-basis: 100%; }
+    .filters-sort .form-select { flex: 1; }
+
+    /* Cards: a bit less padding so text gets the width */
+    .job-card .card-body { padding: 1rem; }
+    .job-detail .card-body,
+    .apply-panel .card-body { padding: 1.25rem !important; }
+
+    h1, .h1 { font-size: 1.6rem; }
+    .flash-stack { top: 62px; }
+}
