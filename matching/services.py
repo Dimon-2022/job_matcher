@@ -1,17 +1,33 @@
 import re
-from sentence_transformers import SentenceTransformer
-from pgvector.django import CosineDistance
-
 from functools import lru_cache
 
-from sentence_transformers import util
+from pgvector.django import CosineDistance
 
+MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
+
+# Below this cosine similarity a job title is "not_it_unknown".
+# 0.42 was tuned on real imports (German non-IT titles vs. real IT titles).
 MIN_SIMILARITY = 0.42
 
-model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")
+
+@lru_cache(maxsize=1)
+def get_model():
+    """Load the model once, on first use — not at import time.
+
+    manage.py commands that never embed (migrate, createcachetable, ...) no longer
+    load torch or call Hugging Face. Laravel analogy: a lazily bound singleton.
+    """
+    from sentence_transformers import SentenceTransformer
+    return SentenceTransformer(MODEL_NAME)
+
+
+def encode(texts):
+    return get_model().encode(texts, show_progress_bar=False)
+
 
 def get_embedding(text):
-    return model.encode(text)
+    return encode(text)
+
 
 def extract_skills(text):
     from jobs.models import Skill
@@ -97,7 +113,7 @@ def _example_vectors():
         for example in examples:
             labels.append(category)
             texts.append(example)
-    return labels, model.encode(texts)
+    return labels, encode(texts)
 
 KEYWORD_RULES = [
     ("fullstack", ["full-stack", "full stack", "fullstack"]),
@@ -108,17 +124,16 @@ KEYWORD_RULES = [
 ]
 
 
-MIN_SIMILARITY = 0.5  # підберемо точніше на реальних даних нижче
-
-
 def classify_job_with_score(title, description=""):
     lowered = title.lower()
     for category, keywords in KEYWORD_RULES:
         if any(keyword in lowered for keyword in keywords):
             return category, 1.0
 
+    from sentence_transformers import util
+
     labels, vectors = _example_vectors()
-    job_vector = model.encode(title)
+    job_vector = encode(title)
     scores = util.cos_sim(job_vector, vectors)[0]
     best = int(scores.argmax())
     score = float(scores[best])
