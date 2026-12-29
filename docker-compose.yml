@@ -1,0 +1,59 @@
+# Jobovik: Postgres + Django (gunicorn) + Caddy (HTTPS).
+#   Laptop test:  docker compose up --build db web      -> http://127.0.0.1:8000
+#   Server:       docker compose up -d --build           -> https://jobovik.app
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No "ports:" on purpose — the database is reachable only from other containers.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db          # the service name above, not localhost
+      DB_PORT: "5432"
+    volumes:
+      - media:/app/media
+      - private_media:/app/private_media
+      - staticfiles:/app/staticfiles
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"   # only this machine can reach it; the world goes through Caddy
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - media:/srv/media:ro
+      - caddy_data:/data        # HTTPS certificates live here — keep this volume
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
+  media:
+  private_media:
+  staticfiles:
+  caddy_data:
+  caddy_config:

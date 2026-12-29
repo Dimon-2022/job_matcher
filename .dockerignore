@@ -1,0 +1,17 @@
+.git
+.gitignore
+venv/
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+media/
+private_media/
+staticfiles/
+logs/*
+samples/
+.idea/
+*.sqlite3
+docker-compose*.yml

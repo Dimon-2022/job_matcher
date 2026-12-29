@@ -1,0 +1,24 @@
+# Caddy gets and renews a free Let's Encrypt certificate automatically.
+
+www.jobovik.app {
+    redir https://jobovik.app{uri} permanent
+}
+
+jobovik.app {
+    encode zstd gzip
+
+    # Public uploads served directly by Caddy (private resumes are NOT here —
+    # they go through Django views with permission checks).
+    handle_path /media/* {
+        root * /srv/media
+        file_server
+    }
+
+    handle {
+        reverse_proxy web:8000
+    }
+
+    header {
+        -Server
+    }
+}
